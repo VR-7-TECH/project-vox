@@ -1,0 +1,15 @@
+# Optional, read-only price calculator. No Twilio keys and no phone traffic.
+services:
+  - type: web
+    name: project-vox-preview
+    runtime: docker
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /health
+    envVars:
+      - key: VOX_MODE
+        value: preview
+      - key: VOX_DB
+        value: /tmp/vox-preview.db
+      - key: VOX_CALL_SLOTS
+        value: "0"

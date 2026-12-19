@@ -1,0 +1,7 @@
+**
+!requirements.lock
+!run.py
+!vox/
+!vox/**
+**/__pycache__/
+**/*.pyc

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Project Vox · Oil pack calculator</title>
+  <link rel="stylesheet" href="/ui/demo.css">
+  <script src="/ui/demo.js" defer></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <span class="brand"><svg aria-hidden="true" viewBox="0 0 38 34" width="33" height="32" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M3 11v6m8-12v21m8-23v15m8-19v9"/></svg>Vox</span>
+  <span>Wholesale order desk</span><strong>Pricing demo</strong>
+</div></header>
+<main class="wrap">
+  <p class="label">HARBOR KITCHEN &nbsp; / &nbsp; SYNTHETIC ORDER</p>
+  <h1>Can we keep the full volume?</h1>
+  <p class="lead">A buyer needs cooking oil for tomorrow. Try a smaller order or change how many 10 L boxes are left in the warehouse.</p>
+  <div class="grid">
+    <section class="panel choices">
+      <div class="row"><h2>Buyer request</h2><button id="reset">Reset</button></div>
+      <div class="row control"><label for="oil">10 L boxes requested</label><output id="oQty" for="oil">20</output></div>
+      <input type="range" id="oil" min="1" max="40" value="20" step="1">
+      <div class="bounds"><span>1 box</span><span>40 boxes</span></div>
+      <div class="row control"><label for="large">10 L boxes available</label><output id="sQty" for="large">12</output></div>
+      <input type="range" id="large" min="0" max="12" value="12" step="1">
+      <div class="bounds"><span>0 boxes</span><span>12 boxes</span></div>
+      <h3>Try a buyer correction</h3>
+      <blockquote>“What if I changed the oil to eighteen boxes?”</blockquote>
+      <div class="quick"><button id="original">20 boxes</button><button id="revised">18 boxes</button></div>
+      <p class="small">The order also includes 50 cases of still water and 100 kg of rice. These stay fixed.</p>
+    </section>
+    <section class="panel proposal">
+      <h2>Proposed mix</h2>
+      <p id="loading" role="status">Calculating…</p>
+      <div id="result" aria-live="polite" aria-atomic="true" hidden>
+        <div class="row volume"><strong id="liters"></strong><span id="status"></span></div>
+        <div id="mix" aria-hidden="true"></div>
+        <div class="legend"><span><i></i><b id="big"></b> × 10 L</span><span><i></i><b id="small"></b> × 5 L</span></div>
+        <p id="explain"></p>
+        <div class="row invoice"><span>Still water · 50 cases</span><strong id="water"></strong></div>
+        <div class="row invoice"><span>Canola oil · <span id="packCount"></span></span><strong id="oilSum"></strong></div>
+        <div class="row invoice"><span>Rice · 4 bags of 25 kg</span><strong id="rice"></strong></div>
+        <div class="row total"><b>Order total</b><strong id="total"></strong></div>
+        <p id="difference"></p>
+      </div>
+    </section>
+  </div>
+  <footer><b id="mode">Synthetic catalog · Read-only calculation</b><p>This tool cannot place orders, reserve inventory or make calls. The voice agent requires a live Twilio connection for telephone testing.</p></footer>
+</main>
+</body>
+</html>

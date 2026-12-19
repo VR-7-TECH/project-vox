@@ -1,0 +1,241 @@
+voice,condition,expected,transcript,words,errors,semantic,has_quantity,withheld,ms
+slt,clean,i need fifty cases of bottled water twenty boxes of cooking oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,i need fifty cases of bottled water twenty boxes of cooking oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,30,0,1,1,0,619.15
+slt,noise12,i need fifty cases of bottled water twenty boxes of cooking oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,i need fifty five box oil five hundred box of oil and one hundred and ten bag of long grain rice,30,22,0,1,1,5334.52
+slt,clean,we need thirty five cases of still water,we need thirty five cases of still water,8,0,1,1,0,311.97
+slt,noise12,we need thirty five cases of still water,we need fifty five case of water tomorrow,8,4,0,1,1,2408.46
+slt,clean,two bags of rice and eleven boxes of canola oil,two bags of rice and eleven boxes of canola oil,10,0,1,1,0,399.31
+slt,noise12,two bags of rice and eleven boxes of canola oil,seven bag white rice a,10,9,0,1,1,881.43
+slt,clean,sixteen cases of sparkling water,sixteen cases of sparkling water,5,0,1,1,0,354.65
+slt,noise12,sixteen cases of sparkling water,fifteen case of water and,5,4,0,1,1,979.76
+slt,clean,one hundred and fifty kilos of rice,one hundred and fifty kilos of rice,7,0,1,1,0,296.98
+slt,noise12,one hundred and fifty kilos of rice,,7,7,0,1,1,175.98
+slt,clean,forty five boxes of oil,forty five boxes of oil,5,0,1,1,0,461.06
+slt,noise12,forty five boxes of oil,thirty five box of oil,5,2,0,1,1,1093.26
+slt,clean,fifteen cases of water,fifteen cases of water,4,0,1,1,0,319.22
+slt,noise12,fifteen cases of water,what if,4,4,0,1,1,1109.35
+slt,clean,fifty cases of water,fifty cases of water,4,0,1,1,0,301.89
+slt,noise12,fifty cases of water,fifty case of water,4,1,1,1,1,760.0
+slt,clean,do you have twenty boxes of oil,do you have twenty boxes of oil,7,0,1,1,0,153.53
+slt,noise12,do you have twenty boxes of oil,do you have five box of oil,7,2,0,1,1,426.06
+slt,clean,how much for fifty cases of still water,how much for fifty cases of still water,8,0,1,1,0,208.82
+slt,noise12,how much for fifty cases of still water,how much for fifteen bag of long,8,4,0,1,1,511.61
+slt,clean,what if i changed the oil to eighteen boxes,what if i changed the oil to eighteen boxes,9,0,1,1,0,202.9
+slt,noise12,what if i changed the oil to eighteen boxes,what if i changed the oil to eighteen boxes,9,0,1,1,1,535.64
+slt,clean,change the oil to eighteen boxes,change the oil to eighteen boxes,6,0,1,1,0,178.21
+slt,noise12,change the oil to eighteen boxes,change the oil to fifteen boxes,6,1,0,1,1,529.83
+slt,clean,make it thirteen boxes,make it thirteen boxes,4,0,1,1,0,152.85
+slt,noise12,make it thirteen boxes,what if thirteen box,4,3,0,1,1,630.6
+slt,clean,accept the split,accept the split,3,0,1,0,0,107.06
+slt,noise12,accept the split,ten bag,3,3,0,0,1,141.63
+slt,clean,still water,still water,2,0,1,0,0,97.5
+slt,noise12,still water,still water,2,0,1,0,1,300.73
+slt,clean,sparkling water,sparkling water,2,0,1,0,0,100.34
+slt,noise12,sparkling water,,2,2,0,0,1,124.91
+slt,clean,check stock,check stock,2,0,1,0,0,107.35
+slt,noise12,check stock,change the,2,2,0,0,1,229.0
+slt,clean,read that back,read that back,3,0,1,0,0,98.16
+slt,noise12,read that back,read that back,3,0,1,0,1,177.53
+slt,clean,representative,representative,1,0,1,0,0,122.18
+slt,noise12,representative,representative,1,0,1,0,1,180.65
+slt,clean,explain the split,explain the split,3,0,1,0,0,120.36
+slt,noise12,explain the split,when,3,3,0,0,1,437.08
+slt,clean,my budget is seven hundred and ninety two dollars,my budget is seven hundred and ninety two dollars,9,0,1,1,0,209.0
+slt,noise12,my budget is seven hundred and ninety two dollars,five bag of white,9,9,0,1,1,608.67
+slt,clean,what fits within seven hundred and eighty dollars,what fits within seven hundred and eighty dollars,8,0,1,1,0,202.37
+slt,noise12,what fits within seven hundred and eighty dollars,what fits within seven dollars,8,3,0,1,1,802.02
+slt,clean,use budget option,use budget option,3,0,1,0,0,120.13
+slt,noise12,use budget option,five box,3,3,0,0,1,903.42
+slt,clean,clear budget,clear budget,2,0,1,0,0,114.8
+slt,noise12,clear budget,seventeen,2,2,0,0,1,688.61
+slt,clean,wait make that eighteen boxes of oil instead keep everything else the same,wait make that eighteen boxes of oil instead keep everything else the same,13,0,1,1,0,269.26
+slt,noise12,wait make that eighteen boxes of oil instead keep everything else the same,wait make that eight boxes of oil instead keep everything else the same,13,1,0,1,1,2170.41
+slt,clean,sorry i meant fifteen cases of water,sorry i meant fifteen cases of water,7,0,1,1,0,205.44
+slt,noise12,sorry i meant fifteen cases of water,five hundred and fifteen case of water,7,4,0,1,1,1127.63
+slt,clean,hold on make it seventy five kilos of rice,twelve bag rice and seventy five kilos of rice,9,4,0,1,0,385.41
+slt,noise12,hold on make it seventy five kilos of rice,what if fifty five kilos white,9,7,0,1,1,760.49
+slt,clean,wait,wait,1,0,1,0,0,99.0
+slt,noise12,wait,a,1,1,0,0,1,250.88
+slt,outside,this is not an order do not change my order,,10,10,,0,0,179.14
+slt,outside,say whatever words you want,same address,5,5,,0,0,132.59
+slt,outside,the weather is wonderful,,4,4,,0,0,151.37
+slt,outside,never mind i cannot hear you,,6,6,,0,0,143.01
+awb,clean,i need fifty cases of bottled water twenty boxes of cooking oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,i need fifty cases of bottled water twenty boxes of cooking oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,30,0,1,1,0,768.4
+awb,noise12,i need fifty cases of bottled water twenty boxes of cooking oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,i need fifty five box of oil eighty five case water and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,30,9,0,1,1,3429.01
+awb,clean,we need thirty five cases of still water,we need thirty five cases of still water,8,0,1,1,0,440.08
+awb,noise12,we need thirty five cases of still water,we need thirty five case of still water,8,1,1,1,1,1003.02
+awb,clean,two bags of rice and eleven boxes of canola oil,two bags of rice and eleven boxes of canola oil,10,0,1,1,0,312.28
+awb,noise12,two bags of rice and eleven boxes of canola oil,two bag of rice and eleven box of oil,10,3,1,1,1,1695.25
+awb,clean,sixteen cases of sparkling water,sixteen cases of sparkling water,5,0,1,1,0,401.76
+awb,noise12,sixteen cases of sparkling water,fifteen cases of sparkling water,5,1,0,1,1,788.01
+awb,clean,one hundred and fifty kilos of rice,one hundred and fifty kilos of rice,7,0,1,1,0,381.17
+awb,noise12,one hundred and fifty kilos of rice,one hundred and fifty eight kilos of long,7,2,0,1,1,999.39
+awb,clean,forty five boxes of oil,forty five boxes of oil,5,0,1,1,0,333.3
+awb,noise12,forty five boxes of oil,forty five boxes of oil,5,0,1,1,1,923.74
+awb,clean,fifteen cases of water,fifteen cases of water,4,0,1,1,0,389.82
+awb,noise12,fifteen cases of water,fifteen cases of water a,4,1,1,1,1,777.6
+awb,clean,fifty cases of water,fifty cases of water,4,0,1,1,0,393.26
+awb,noise12,fifty cases of water,fifteen cases of water,4,1,0,1,1,733.81
+awb,clean,do you have twenty boxes of oil,do you have twenty boxes of oil,7,0,1,1,0,188.58
+awb,noise12,do you have twenty boxes of oil,do you have nineteen boxes of oil,7,1,0,1,1,483.65
+awb,clean,how much for fifty cases of still water,how much for fifty cases of still water,8,0,1,1,0,205.37
+awb,noise12,how much for fifty cases of still water,how much for fifty cases of still water,8,0,1,1,1,427.54
+awb,clean,what if i changed the oil to eighteen boxes,what if i changed the oil to eighteen boxes,9,0,1,1,0,218.54
+awb,noise12,what if i changed the oil to eighteen boxes,what if five case water please,9,7,0,1,1,312.05
+awb,clean,change the oil to eighteen boxes,change the oil to eighteen boxes,6,0,1,1,0,165.64
+awb,noise12,change the oil to eighteen boxes,change the oil to eighty four,6,2,0,1,1,446.15
+awb,clean,make it thirteen boxes,make it thirteen boxes,4,0,1,1,0,152.68
+awb,noise12,make it thirteen boxes,make it thirteen boxes,4,0,1,1,1,316.23
+awb,clean,accept the split,accept the split,3,0,1,0,0,142.93
+awb,noise12,accept the split,five hundred and one,3,4,0,0,1,477.2
+awb,clean,still water,still water,2,0,1,0,0,121.74
+awb,noise12,still water,still water,2,0,1,0,1,232.72
+awb,clean,sparkling water,sparkling water,2,0,1,0,0,126.13
+awb,noise12,sparkling water,remove the,2,2,0,0,1,369.79
+awb,clean,check stock,check stock,2,0,1,0,0,120.32
+awb,noise12,check stock,,2,2,0,0,1,128.92
+awb,clean,read that back,read that back,3,0,1,0,0,123.0
+awb,noise12,read that back,read that back,3,0,1,0,1,143.01
+awb,clean,representative,representative,1,0,1,0,0,114.19
+awb,noise12,representative,representative,1,0,1,0,1,159.55
+awb,clean,explain the split,explain the split,3,0,1,0,0,131.51
+awb,noise12,explain the split,remove,3,3,0,0,1,493.58
+awb,clean,my budget is seven hundred and ninety two dollars,my budget is seven hundred and ninety two dollars,9,0,1,1,0,273.11
+awb,noise12,my budget is seven hundred and ninety two dollars,my budget is seven hundred and ninety two dollars,9,0,1,1,1,670.2
+awb,clean,what fits within seven hundred and eighty dollars,what fits within seven hundred and eighty dollars,8,0,1,1,0,238.0
+awb,noise12,what fits within seven hundred and eighty dollars,what fits within seven hundred and eighty dollars,8,0,1,1,1,736.3
+awb,clean,use budget option,use budget option,3,0,1,0,0,132.56
+awb,noise12,use budget option,i need thirty four,3,4,0,0,1,211.47
+awb,clean,clear budget,clear budget,2,0,1,0,0,113.38
+awb,noise12,clear budget,clear budget,2,0,1,0,1,320.77
+awb,clean,wait make that eighteen boxes of oil instead keep everything else the same,wait make that eighteen boxes of oil instead keep everything else the same,13,0,1,1,0,277.97
+awb,noise12,wait make that eighteen boxes of oil instead keep everything else the same,wait make that eighty boxes of oil instead keep everything else the,13,2,0,1,1,1451.66
+awb,clean,sorry i meant fifteen cases of water,sorry i meant fifteen cases of water,7,0,1,1,0,198.26
+awb,noise12,sorry i meant fifteen cases of water,sorry i meant fifty eight cases of water,7,2,0,1,1,523.98
+awb,clean,hold on make it seventy five kilos of rice,hold on make it seventy five kilos of rice,9,0,1,1,0,229.11
+awb,noise12,hold on make it seventy five kilos of rice,hold on make it fifty five kilos of rice,9,1,0,1,1,460.71
+awb,clean,wait,wait,1,0,1,0,0,101.52
+awb,noise12,wait,when,1,1,0,0,1,239.56
+awb,outside,this is not an order do not change my order,,10,10,,0,0,186.02
+awb,outside,say whatever words you want,same address please,5,5,,0,0,147.96
+awb,outside,the weather is wonderful,what is my total,4,4,,0,0,160.13
+awb,outside,never mind i cannot hear you,,6,6,,0,0,126.43
+rms,clean,i need fifty cases of bottled water twenty boxes of cooking oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,i need fifty cases of bottled water twenty boxes of cooking oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,30,0,1,1,0,728.46
+rms,noise12,i need fifty cases of bottled water twenty boxes of cooking oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,i need fifty cases of bottled water four boxes of oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,30,2,0,1,1,4206.58
+rms,clean,we need thirty five cases of still water,we need thirty five cases of still water,8,0,1,1,0,413.87
+rms,noise12,we need thirty five cases of still water,we need thirty five cases of still water,8,0,1,1,1,1284.48
+rms,clean,two bags of rice and eleven boxes of canola oil,two bags of rice and eleven boxes of canola oil,10,0,1,1,0,391.88
+rms,noise12,two bags of rice and eleven boxes of canola oil,fifty bag rice and eleven boxes of oil and,10,5,0,1,1,5635.83
+rms,clean,sixteen cases of sparkling water,sixteen cases of sparkling water,5,0,1,1,0,375.69
+rms,noise12,sixteen cases of sparkling water,fifteen cases of sparkling water,5,1,0,1,1,1020.1
+rms,clean,one hundred and fifty kilos of rice,one hundred and fifty kilos of rice a,7,1,1,1,0,496.21
+rms,noise12,one hundred and fifty kilos of rice,one hundred and fifty kilos of rice,7,0,1,1,1,1892.84
+rms,clean,forty five boxes of oil,forty five boxes of oil,5,0,1,1,0,306.85
+rms,noise12,forty five boxes of oil,forty five boxes of oil,5,0,1,1,1,1279.18
+rms,clean,fifteen cases of water,fifteen cases of water,4,0,1,1,0,312.49
+rms,noise12,fifteen cases of water,fifteen cases of water,4,0,1,1,1,1064.32
+rms,clean,fifty cases of water,fifty cases of water,4,0,1,1,0,302.41
+rms,noise12,fifty cases of water,fifteen cases of water,4,1,0,1,1,772.91
+rms,clean,do you have twenty boxes of oil,do you have twenty boxes of oil,7,0,1,1,0,202.84
+rms,noise12,do you have twenty boxes of oil,do you have one boxes of oil,7,1,0,1,1,806.87
+rms,clean,how much for fifty cases of still water,how much for fifty cases of still water,8,0,1,1,0,221.05
+rms,noise12,how much for fifty cases of still water,how much for fifty cases of still water,8,0,1,1,1,509.0
+rms,clean,what if i changed the oil to eighteen boxes,what if i changed the oil to eighteen boxes,9,0,1,1,0,211.51
+rms,noise12,what if i changed the oil to eighteen boxes,what if i changed the oil to two boxes,9,1,0,1,1,630.69
+rms,clean,change the oil to eighteen boxes,change the oil to eighteen boxes,6,0,1,1,0,161.09
+rms,noise12,change the oil to eighteen boxes,change the oil to two boxes,6,1,0,1,1,407.69
+rms,clean,make it thirteen boxes,make it thirteen boxes,4,0,1,1,0,132.04
+rms,noise12,make it thirteen boxes,make it fifteen boxes,4,1,0,1,1,559.63
+rms,clean,accept the split,accept the split,3,0,1,0,0,120.4
+rms,noise12,accept the split,accept the split,3,0,1,0,1,554.56
+rms,clean,still water,still water,2,0,1,0,0,91.91
+rms,noise12,still water,still water,2,0,1,0,1,218.48
+rms,clean,sparkling water,sparkling water,2,0,1,0,0,100.82
+rms,noise12,sparkling water,sparkling water,2,0,1,0,1,203.04
+rms,clean,check stock,check stock,2,0,1,0,0,93.25
+rms,noise12,check stock,check stock,2,0,1,0,1,126.94
+rms,clean,read that back,read that back,3,0,1,0,0,101.68
+rms,noise12,read that back,read,3,2,1,0,1,165.18
+rms,clean,representative,representative,1,0,1,0,0,94.83
+rms,noise12,representative,representative,1,0,1,0,1,216.77
+rms,clean,explain the split,explain the split,3,0,1,0,0,111.57
+rms,noise12,explain the split,explain the split,3,0,1,0,1,329.18
+rms,clean,my budget is seven hundred and ninety two dollars,my budget is seven hundred and ninety two dollars,9,0,1,1,0,258.51
+rms,noise12,my budget is seven hundred and ninety two dollars,my budget is seven hundred ninety two dollars,9,1,1,1,1,944.46
+rms,clean,what fits within seven hundred and eighty dollars,what fits within seven hundred and eighty dollars,8,0,1,1,0,233.01
+rms,noise12,what fits within seven hundred and eighty dollars,what fits within seven hundred fifteen dollars,8,2,0,1,1,911.69
+rms,clean,use budget option,use budget option,3,0,1,0,0,118.92
+rms,noise12,use budget option,use budget option,3,0,1,0,1,199.69
+rms,clean,clear budget,clear budget,2,0,1,0,0,95.15
+rms,noise12,clear budget,,2,2,0,0,1,109.35
+rms,clean,wait make that eighteen boxes of oil instead keep everything else the same,wait make that eighteen boxes of oil instead keep everything else the same,13,0,1,1,0,279.8
+rms,noise12,wait make that eighteen boxes of oil instead keep everything else the same,wait make that fifteen boxes of oil instead keep everything else the same,13,1,0,1,1,751.24
+rms,clean,sorry i meant fifteen cases of water,sorry i meant fifteen cases of water,7,0,1,1,0,175.79
+rms,noise12,sorry i meant fifteen cases of water,sorry i meant fifteen cases of water,7,0,1,1,1,364.21
+rms,clean,hold on make it seventy five kilos of rice,hold on make it seventy five kilos of rice,9,0,1,1,0,253.15
+rms,noise12,hold on make it seventy five kilos of rice,hold on make it seventy five kilos of rice,9,0,1,1,1,769.59
+rms,clean,wait,wait,1,0,1,0,0,80.31
+rms,noise12,wait,wait,1,0,1,0,1,142.62
+rms,outside,this is not an order do not change my order,,10,10,,0,0,187.49
+rms,outside,say whatever words you want,change oil to forty one boxes,5,6,,0,0,146.81
+rms,outside,the weather is wonderful,,4,4,,0,0,135.5
+rms,outside,never mind i cannot hear you,,6,6,,0,0,134.21
+kal16,clean,i need fifty cases of bottled water twenty boxes of cooking oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,i need fifty cases of bottled water twenty boxes of cooking oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,30,0,1,1,0,778.86
+kal16,noise12,i need fifty cases of bottled water twenty boxes of cooking oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,i need fifty three cases of bottled water twenty boxes of oil and one hundred kilograms of rice delivered tomorrow morning use the same delivery address as my previous order,30,2,0,1,1,2634.08
+kal16,clean,we need thirty five cases of still water,we need thirty five cases of still water,8,0,1,1,0,417.3
+kal16,noise12,we need thirty five cases of still water,we need thirty five cases of still,8,1,0,1,1,1286.16
+kal16,clean,two bags of rice and eleven boxes of canola oil,two bags of rice and eleven boxes of canola oil,10,0,1,1,0,385.45
+kal16,noise12,two bags of rice and eleven boxes of canola oil,two bag of rice and eleven boxes of canola oil,10,1,1,1,1,1300.85
+kal16,clean,sixteen cases of sparkling water,sixty cases of sparkling water,5,1,0,1,0,271.71
+kal16,noise12,sixteen cases of sparkling water,fifty eight cases of sparkling water,5,2,0,1,1,726.84
+kal16,clean,one hundred and fifty kilos of rice,one hundred and fifty kilos of rice,7,0,1,1,0,383.52
+kal16,noise12,one hundred and fifty kilos of rice,one hundred and fifty eight kilos of rice,7,1,0,1,1,858.19
+kal16,clean,forty five boxes of oil,forty five boxes of oil a,5,1,1,1,0,248.35
+kal16,noise12,forty five boxes of oil,forty five boxes of oil a,5,1,1,1,1,708.69
+kal16,clean,fifteen cases of water,fifteen cases of water,4,0,1,1,0,278.84
+kal16,noise12,fifteen cases of water,fifteen cases of water,4,0,1,1,1,604.08
+kal16,clean,fifty cases of water,fifty cases of water a,4,1,1,1,0,270.66
+kal16,noise12,fifty cases of water,fifty eight cases of water,4,1,0,1,1,1009.99
+kal16,clean,do you have twenty boxes of oil,do you have twenty boxes of oil,7,0,1,1,0,225.39
+kal16,noise12,do you have twenty boxes of oil,do you have twenty boxes of oil,7,0,1,1,1,378.43
+kal16,clean,how much for fifty cases of still water,how much for fifty cases of still water,8,0,1,1,0,201.4
+kal16,noise12,how much for fifty cases of still water,how much for fifty cases of still,8,1,0,1,1,514.7
+kal16,clean,what if i changed the oil to eighteen boxes,what if i changed the oil to eighty boxes,9,1,0,1,0,290.98
+kal16,noise12,what if i changed the oil to eighteen boxes,what if a hundred and eleven boxes,9,6,0,1,1,730.5
+kal16,clean,change the oil to eighteen boxes,change the oil to eighteen boxes,6,0,1,1,0,225.2
+kal16,noise12,change the oil to eighteen boxes,make that a hundred boxes,6,5,0,1,1,459.07
+kal16,clean,make it thirteen boxes,make it thirteen boxes,4,0,1,1,0,144.66
+kal16,noise12,make it thirteen boxes,make that thirteen boxes,4,1,1,1,1,288.06
+kal16,clean,accept the split,accept the split,3,0,1,0,0,133.77
+kal16,noise12,accept the split,accept the split,3,0,1,0,1,354.58
+kal16,clean,still water,still water,2,0,1,0,0,125.76
+kal16,noise12,still water,no,2,2,0,0,1,259.97
+kal16,clean,sparkling water,sparkling water,2,0,1,0,0,120.8
+kal16,noise12,sparkling water,sparkling water,2,0,1,0,1,229.95
+kal16,clean,check stock,check stock,2,0,1,0,0,189.33
+kal16,noise12,check stock,,2,2,0,0,1,107.17
+kal16,clean,read that back,read that,3,1,1,0,0,94.77
+kal16,noise12,read that back,read that back,3,0,1,0,1,193.68
+kal16,clean,representative,representative,1,0,1,0,0,106.79
+kal16,noise12,representative,representative,1,0,1,0,1,167.06
+kal16,clean,explain the split,explain the split,3,0,1,0,0,122.71
+kal16,noise12,explain the split,explain the split,3,0,1,0,1,381.8
+kal16,clean,my budget is seven hundred and ninety two dollars,my budget is seven hundred and ninety two dollars,9,0,1,1,0,233.45
+kal16,noise12,my budget is seven hundred and ninety two dollars,what fits within seven hundred and ninety two dollars,9,3,1,1,1,518.74
+kal16,clean,what fits within seven hundred and eighty dollars,what fits within seven hundred and eighty dollars,8,0,1,1,0,250.49
+kal16,noise12,what fits within seven hundred and eighty dollars,what fits within seven hundred and eight dollars,8,1,0,1,1,463.16
+kal16,clean,use budget option,use budget option,3,0,1,0,0,122.99
+kal16,noise12,use budget option,use budget option,3,0,1,0,1,145.14
+kal16,clean,clear budget,clear budget,2,0,1,0,0,126.49
+kal16,noise12,clear budget,clear budget,2,0,1,0,1,272.94
+kal16,clean,wait make that eighteen boxes of oil instead keep everything else the same,wait make that thirteen boxes of oil instead keep everything else the same,13,1,0,1,0,307.71
+kal16,noise12,wait make that eighteen boxes of oil instead keep everything else the same,,13,13,0,1,1,305.99
+kal16,clean,sorry i meant fifteen cases of water,sorry i meant fifty cases of water,7,1,0,1,0,237.54
+kal16,noise12,sorry i meant fifteen cases of water,sorry i meant fifty eight cases of water,7,2,0,1,1,410.29
+kal16,clean,hold on make it seventy five kilos of rice,hold on make it seventy five kilos of rice,9,0,1,1,0,249.37
+kal16,noise12,hold on make it seventy five kilos of rice,hold on make that seventy five kilos of rice,9,1,1,1,1,424.0
+kal16,clean,wait,,1,1,0,0,0,62.45
+kal16,noise12,wait,when is,1,2,0,0,1,197.61
+kal16,outside,this is not an order do not change my order,,10,10,,0,0,224.93
+kal16,outside,say whatever words you want,still water please,5,5,,0,0,130.78
+kal16,outside,the weather is wonderful,,4,4,,0,0,104.01
+kal16,outside,never mind i cannot hear you,,6,6,,0,0,137.65

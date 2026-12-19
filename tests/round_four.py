@@ -1,0 +1,60 @@
+"""Small author-created text diagnostic after commit 1965839. Never consumed by Vox."""
+
+QUESTIONS = {
+    "stock": [
+        "can you tell me if there is water left",
+        "what kind of rice is in the warehouse today",
+        "what products could i get tomorrow",
+        "which items can i still buy",
+        "how many cartons are in your warehouse",
+        "does your catalog include canola",
+    ],
+    "review": [
+        "give me a run through of my basket",
+        "what is the total before i give the go ahead",
+        "please go back over my order",
+        "will you repeat the amount for me",
+        "could you read out what i have so far",
+        "give me the breakdown of what's in the cart",
+    ],
+    "status": [
+        "has the order actually been logged",
+        "is there a receipt for this purchase",
+        "what's the confirmation on this one",
+        "can i get proof that the order went in",
+        "did you end up booking it",
+        "what's my order reference",
+    ],
+    "why": [
+        "why can't you give me the original boxes",
+        "where did those savings come from",
+        "is the amount of oil the same after the swap",
+        "can you explain those smaller sizes",
+        "remind me why the oil costs less",
+        "what's the reason for using two different packages",
+    ],
+    "delivery": [
+        "which dock is the driver going to use",
+        "how late is the van getting here",
+        "tell me the location you have for shipping",
+        "what's our time for receiving it",
+        "when should our receiving crew expect the truck",
+        "which morning is this scheduled for",
+    ],
+    "staff": [
+        "let me finish with a real operator",
+        "is there somebody available at the desk",
+        "can i speak with your warehouse team",
+        "i'd prefer to have a human do this",
+        "let me talk with a supervisor about that",
+        "i need someone from sales",
+    ],
+    "help": [
+        "can you get me started here",
+        "how should i phrase an order",
+        "what am i supposed to tell you",
+        "what options have i got for using this",
+        "show me how to work this",
+        "can you give me a sample request",
+    ],
+}

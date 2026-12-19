@@ -1,0 +1,91 @@
+{
+  "correct": 18,
+  "count": 35,
+  "errors": [
+    {
+      "text": "what have you got on hand",
+      "expected": "stock",
+      "predicted": "unknown"
+    },
+    {
+      "text": "when should the truck come",
+      "expected": "delivery",
+      "predicted": "unknown"
+    },
+    {
+      "text": "what time can it get here",
+      "expected": "delivery",
+      "predicted": "unknown"
+    },
+    {
+      "text": "is the order through",
+      "expected": "status",
+      "predicted": "unknown"
+    },
+    {
+      "text": "do i have an order already",
+      "expected": "status",
+      "predicted": "help"
+    },
+    {
+      "text": "has my request gone through",
+      "expected": "status",
+      "predicted": "unknown"
+    },
+    {
+      "text": "someone from the team please",
+      "expected": "staff",
+      "predicted": "unknown"
+    },
+    {
+      "text": "can you get a live operator",
+      "expected": "staff",
+      "predicted": "unknown"
+    },
+    {
+      "text": "say the total once more",
+      "expected": "review",
+      "predicted": "unknown"
+    },
+    {
+      "text": "read my order to me",
+      "expected": "review",
+      "predicted": "status"
+    },
+    {
+      "text": "what is the full price",
+      "expected": "review",
+      "predicted": "status"
+    },
+    {
+      "text": "walk me through ordering",
+      "expected": "help",
+      "predicted": "staff"
+    },
+    {
+      "text": "how does this add up",
+      "expected": "why",
+      "predicted": "help"
+    },
+    {
+      "text": "what is the reason for smaller boxes",
+      "expected": "why",
+      "predicted": "status"
+    },
+    {
+      "text": "how come the size is different",
+      "expected": "why",
+      "predicted": "unknown"
+    },
+    {
+      "text": "explain those quantities",
+      "expected": "why",
+      "predicted": "unknown"
+    },
+    {
+      "text": "why are you changing my order",
+      "expected": "why",
+      "predicted": "unknown"
+    }
+  ]
+}

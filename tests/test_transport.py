@@ -1,0 +1,466 @@
+"""Loopback ASGI fixtures. No account, speech service, network or real calls."""
+
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+from twilio.request_validator import RequestValidator
+
+from vox.config import Settings
+from vox.server import create
+
+from .examples import SAMPLE
+
+
+class Session(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = str(Path(tmp.name) / "vox.db")
+        self.cfg = Settings(
+            self.path,
+            "X" * 42,
+            "5932",
+            "https://unit.example",
+            "AC" + "0" * 32,
+            "t" * 32,
+            "+12025550144",
+        )
+        self.app = create(self.cfg)
+        self.c = TestClient(self.app)
+        self.addCleanup(self.c.close)
+        self.form = {
+            "AccountSid": self.cfg.account,
+            "CallSid": "CA" + "a" * 32,
+            "To": self.cfg.number,
+            "From": "+12025550100",
+            "Direction": "inbound",
+            "OtherValidParam": " retained ",
+        }
+        self.signer = RequestValidator(self.cfg.token)
+        self.bearer = {"Authorization": "Bearer " + self.cfg.operator}
+
+    def signature(self, path="/voice", form=None, proto="https"):
+        return {
+            "X-Twilio-Signature": self.signer.compute_signature(
+                proto + "://unit.example" + path, form or {}
+            )
+        }
+
+    def webhook(self):
+        return self.c.post("/voice", data=self.form, headers=self.signature(form=self.form))
+
+    def fixture(self):
+        r = self.webhook()
+        self.assertEqual(r.status_code, 200)
+        node = ET.fromstring(r.text).find("Connect/ConversationRelay")
+        assert node is not None
+        self.assertEqual(node.get("url"), "wss://unit.example/relay")
+        self.assertEqual(node.get("reportInputDuringAgentSpeech"), "any")
+        self.assertEqual(node.get("dtmfDetection"), "true")
+        self.assertEqual(node.get("partialPrompts"), "true")
+        self.assertEqual(node.get("partialPromptOnHangup"), "false")
+        self.assertEqual(node.get("includeInPrompt"), "turn-state")
+        self.assertNotIn(self.form["From"], r.text)
+        return {
+            "type": "setup",
+            "callSid": self.form["CallSid"],
+            "sessionId": "VX" + "1" * 32,
+            "accountSid": self.cfg.account,
+            "customParameters": {"ticket": node.find("Parameter").get("value")},
+        }
+
+    def ws(self, proto="https"):
+        return self.c.websocket_connect("/relay", headers=self.signature("/relay", proto=proto))
+
+    def poll(self):
+        return self.c.get("/api/data", headers=self.bearer).json()
+
+    def speak(self, s, text):
+        s.send_json({"type": "prompt", "last": True, "voicePrompt": text})
+        r = s.receive_json()
+        self.assertEqual((r["type"], r["last"]), ("text", True))
+        return r["token"]
+
+    def key(self, s, x):
+        for digit in x:
+            s.send_json({"type": "dtmf", "digit": digit})
+        return s.receive_json()["token"]
+
+    def test_protocol_full_approval(self):
+        setup = self.fixture()
+        with self.ws() as s:
+            s.send_json(setup)
+            s.send_json({"type": "prompt", "last": False, "voicePrompt": "cancel"})
+            self.assertIn("PIN", self.speak(s, SAMPLE))
+            self.assertIn("still", self.key(s, "5932"))
+            self.assertIn("200 liters", self.speak(s, "still"))
+            self.assertIn("$796.00", self.speak(s, "yes"))
+            old = self.poll()["calls"][0]["state"]["code"]
+            s.send_json({"type": "interrupt", "utteranceUntilInterrupt": "50 cases"})
+            self.assertIn("180 liters", self.speak(s, "make that eighteen boxes"))
+            self.assertIn("$761.00", self.speak(s, "yes"))
+            self.assertIn("doesn't match", self.key(s, old))
+            code = self.poll()["calls"][0]["state"]["code"]
+            self.assertIn("placed", self.key(s, code))
+            self.assertIn("placed", self.speak(s, "order status"))
+            self.assertEqual(len(self.poll()["orders"]), 1)
+            self.assertEqual(len(self.poll()["live"]), 1)
+            self.assertNotIn("+12025550100", str(self.poll()))
+            self.assertEqual(self.webhook().status_code, 409)
+
+    def test_inquiry_during_quote_and_mixed_keypad(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE)
+            self.key(ws, "5932")
+            self.speak(ws, "still")
+            self.speak(ws, "accept the split")
+            old = self.poll()["calls"][0]["state"]["code"]
+            ws.send_json({"type": "dtmf", "digit": old[0]})
+            self.assertIn("$761.00", self.speak(ws, "what if I changed the oil to eighteen boxes"))
+            ws.send_json({"type": "dtmf", "digit": old[1]})
+            self.assertIn("No active", self.speak(ws, "approve " + old))
+            self.assertEqual(len(self.poll()["orders"]), 0)
+            self.assertIn("$796.00", self.speak(ws, "review"))
+            self.assertIn("180 liters", self.speak(ws, "make it eighteen boxes"))
+            self.assertIn("$761.00", self.speak(ws, "yes"))
+            new = self.poll()["calls"][0]["state"]["code"]
+            self.assertIn("placed", self.key(ws, new))
+            self.assertEqual(self.poll()["orders"][0]["body"]["total"], 76100)
+
+    def test_star_routes_even_with_partial_pin(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE)
+            self.assertIn("flagged", self.key(ws, "59*"))
+            self.assertEqual(self.poll()["calls"][0]["state"]["phase"], "Review queue")
+            self.assertEqual(len(self.poll()["orders"]), 0)
+
+    def test_provisional_speech_clears_partial_keypad(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE)
+            self.key(ws, "5932")
+            self.speak(ws, "still")
+            self.speak(ws, "yes")
+            code = self.poll()["calls"][0]["state"]["code"]
+            ws.send_json(dict(type="dtmf", digit=code[0]))
+            ws.send_json(dict(type="prompt", last=False, voicePrompt="wait"))
+            ws.send_json(dict(type="dtmf", digit=code[1]))
+            self.assertIn("No order", self.speak(ws, "order status"))
+            self.assertFalse(self.poll()["orders"])
+
+    def test_whole_keypad_approval_during_unfinished_speech(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE)
+            self.key(ws, self.cfg.pin)
+            self.speak(ws, "still")
+            self.speak(ws, "yes")
+            code = self.poll()["calls"][0]["state"]["code"]
+            ws.send_json(dict(type="prompt", last=False, voicePrompt="wait, change"))
+            for digit in code:
+                ws.send_json(dict(type="dtmf", digit=digit))
+            self.assertIn("180 liters", self.speak(ws, "make that eighteen boxes"))
+            self.assertFalse(self.poll()["orders"])
+            self.assertIn("$761.00", self.speak(ws, "accept the split"))
+            fresh = self.poll()["calls"][0]["state"]["code"]
+            self.assertNotEqual(fresh, code)
+            self.assertIn("placed", self.key(ws, fresh))
+
+    def test_early_speech_disables_digits_until_final_turn(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE)
+            self.key(ws, self.cfg.pin)
+            self.speak(ws, "still")
+            self.speak(ws, "yes")
+            code = self.poll()["calls"][0]["state"]["code"]
+            for state, last in [
+                ("start", False),
+                ("interim", False),
+                ("interim", True),
+                ("end", False),
+            ]:
+                ws.send_json(
+                    dict(type="prompt", last=last, voicePrompt="approve " + code, turnState=state)
+                )
+                for digit in code:
+                    ws.send_json(dict(type="dtmf", digit=digit))
+            ws.send_json(
+                dict(
+                    type="prompt",
+                    last=True,
+                    voicePrompt="Wait, I meant 18 boxes, not 20.",
+                    turnState="end",
+                )
+            )
+            self.assertIn("180 liters", ws.receive_json()["token"])
+            self.assertFalse(self.poll()["orders"])
+            self.assertEqual(self.poll()["calls"][0]["state"]["phase"], "Substitute")
+            self.assertIn("$761.00", self.speak(ws, "accept the split"))
+            self.assertIn("doesn't match", self.key(ws, code))
+            self.assertFalse(self.poll()["orders"])
+
+    def test_release_of_unfinished_approval_on_disconnect(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE)
+            self.key(ws, self.cfg.pin)
+            self.speak(ws, "still")
+            self.speak(ws, "yes")
+            code = self.poll()["calls"][0]["state"]["code"]
+            ws.send_json(
+                dict(type="prompt", last=False, turnState="interim", voicePrompt="approve " + code)
+            )
+        with self.ws() as ws:
+            ws.send_json(dict(setup, connectionType="reconnect"))
+            self.assertIn("Back", ws.receive_json()["token"])
+            self.assertIn("No active", self.speak(ws, "approve " + code))
+            self.assertFalse(self.poll()["orders"])
+
+    def test_keypad_during_partial_cancellation_correction(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE)
+            self.key(ws, self.cfg.pin)
+            self.speak(ws, "still")
+            self.speak(ws, "yes")
+            self.key(ws, self.poll()["calls"][0]["state"]["code"])
+            self.speak(ws, "cancel")
+            code = self.poll()["calls"][0]["state"]["code"]
+            ws.send_json(dict(type="prompt", last=False, voicePrompt="no"))
+            for digit in code:
+                ws.send_json(dict(type="dtmf", digit=digit))
+            self.assertIn("stays in place", self.speak(ws, "no"))
+            self.assertEqual(self.poll()["orders"][0]["status"], "Placed")
+            self.assertFalse(self.poll()["calls"][0]["state"]["code"])
+
+    def test_repair_two_misheard_quantities_before_approval(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE.replace("50 cases", "60 cases").replace("20 boxes", "80 boxes"))
+            self.key(ws, self.cfg.pin)
+            self.speak(ws, "still")
+            wrong_quote = self.speak(ws, "accept the split")
+            self.assertIn("six zero cases", wrong_quote)
+            self.assertIn("eight zero standard boxes", wrong_quote)
+            old = self.poll()["calls"][0]["state"]["code"]
+            fixed = self.speak(ws, "make that one six cases")
+            self.assertIn("one six cases", fixed)
+            self.assertIn("180 liters", self.speak(ws, "make that one eight boxes"))
+            quote = self.speak(ws, "accept the split")
+            self.assertIn("one eight standard boxes", quote)
+            self.assertIn("$565.00", quote)
+            self.assertIn("doesn't match", self.key(ws, old))
+            self.assertFalse(self.poll()["orders"])
+            current = self.poll()["calls"][0]["state"]["code"]
+            self.assertIn("placed", self.key(ws, current))
+            receipt = self.poll()["orders"][0]["body"]
+            self.assertEqual(receipt["total"], 56500)
+            self.assertEqual(receipt["liters"], 180)
+            self.assertEqual(receipt["lines"][0]["n"], 16)
+
+    def test_status_before_and_after_purchase_never_starts_approval(self):
+        setup = self.fixture()
+        questions = (
+            "is it all confirmed?",
+            "can I get the reference number",
+            "is it on the books now",
+            "do I have a receipt",
+            "is there an order ID",
+        )
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE)
+            self.key(ws, self.cfg.pin)
+            self.speak(ws, "still")
+            self.speak(ws, "yes")
+            for q in questions:
+                self.assertIn("No order has been placed", self.speak(ws, q), q)
+                self.assertFalse(self.poll()["calls"][0]["state"]["code"])
+            self.assertFalse(self.poll()["orders"])
+            self.speak(ws, "review")
+            self.key(ws, self.poll()["calls"][0]["state"]["code"])
+            oid = self.poll()["orders"][0]["id"]
+            for q in questions:
+                self.assertIn(oid, self.speak(ws, q), q)
+            self.assertEqual(len(self.poll()["orders"]), 1)
+            self.speak(ws, "cancel")
+            self.key(ws, self.poll()["calls"][0]["state"]["code"])
+            for q in questions:
+                self.assertIn("cancelled", self.speak(ws, q), q)
+
+    def test_reconnect(self):
+        setup = self.fixture()
+        with self.ws("wss") as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE)
+            self.key(ws, "5932")
+            self.speak(ws, "still")
+            self.speak(ws, "yes")
+            code = self.poll()["calls"][0]["state"]["code"]
+        with self.ws() as ws:
+            ws.send_json(dict(setup, connectionType="reconnect", reconnectAttempt=1))
+            self.assertIn("Back", ws.receive_json()["token"])
+            self.assertIn("No active approval", self.speak(ws, "approve " + code))
+            self.assertIn("$796.00", self.speak(ws, "read that back"))
+            self.assertEqual(len(self.poll()["calls"]), 1)
+
+    def test_wrong_ticket(self):
+        with self.ws() as ws:
+            ws.send_json(dict(self.fixture(), customParameters={"ticket": "bad"}))
+            self.assertEqual(ws.receive_json()["type"], "end")
+        self.assertFalse(self.poll()["calls"])
+
+    def test_disconnect_invalidates_approval_before_reconnect(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE)
+            self.key(ws, self.cfg.pin)
+            self.speak(ws, "still")
+            self.speak(ws, "yes")
+            old = self.poll()["calls"][0]["state"]["code"]
+            self.assertTrue(old)
+        after = self.poll()["calls"][0]["state"]
+        self.assertEqual(after["code"], "")
+        self.assertEqual(after["phase"], "Paused")
+        self.assertFalse(self.poll()["orders"])
+
+    def test_budget_over_signed_socket(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE)
+            self.key(ws, self.cfg.pin)
+            self.speak(ws, "still")
+            self.speak(ws, "yes")
+            old = self.poll()["calls"][0]["state"]["code"]
+            self.assertIn(
+                "$792.00", self.speak(ws, "my budget is seven hundred and ninety two dollars")
+            )
+            self.assertIn("4 ten-liter and 32 five-liter", self.speak(ws, "use budget option"))
+            self.assertIn("$792.00", self.speak(ws, "accept the split"))
+            self.assertIn("doesn't match", self.key(ws, old))
+            self.assertFalse(self.poll()["orders"])
+            fresh = self.poll()["calls"][0]["state"]["code"]
+            self.assertIn("placed", self.key(ws, fresh))
+            self.assertEqual(self.poll()["orders"][0]["body"]["total"], 79200)
+        with self.ws() as ws:
+            ws.send_json(dict(setup, connectionType="reconnect", reconnectAttempt=1))
+            self.assertIn("Back", ws.receive_json()["token"])
+            self.speak(ws, "approve " + fresh)
+            self.assertEqual(len(self.poll()["orders"]), 1)
+
+    def test_expired_ticket(self):
+        setup = self.fixture()
+        self.app.state.desk.clock = lambda: 9999999999
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.assertEqual(ws.receive_json()["type"], "end")
+
+    def test_wrong_account(self):
+        with self.ws() as ws:
+            ws.send_json(dict(self.fixture(), accountSid="ACother"))
+            self.assertEqual(ws.receive_json()["type"], "end")
+
+    def test_duplicate_connection(self):
+        setup = self.fixture()
+        with self.ws() as s:
+            s.send_json(setup)
+            self.speak(s, SAMPLE)
+            with self.ws() as other:
+                other.send_json(setup)
+                self.assertEqual(other.receive_json()["type"], "end")
+            self.assertIn("still", self.key(s, "5932"))
+
+    def test_bad_socket_signature(self):
+        with self.assertRaises(WebSocketDisconnect):
+            with self.c.websocket_connect("/relay", headers={"X-Twilio-Signature": "invalid"}):
+                self.fail()
+
+    def test_signature_scope(self):
+        self.assertEqual(self.c.post("/voice", data=self.form).status_code, 403)
+        self.assertEqual(
+            self.c.post(
+                "/voice",
+                data=dict(self.form, From="+12025550113"),
+                headers=self.signature(form=self.form),
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.c.post(
+                "/voice?x=y", data=self.form, headers=self.signature(form=self.form)
+            ).status_code,
+            400,
+        )
+
+    def test_wrong_number(self):
+        self.form["To"] = "+12025550111"
+        self.assertEqual(self.webhook().status_code, 403)
+
+    def test_forged_direction(self):
+        self.form["Direction"] = "outbound-api"
+        self.assertEqual(self.webhook().status_code, 403)
+
+    def test_twilio_published_signature_vector(self):
+        params = dict(
+            Digits="1234",
+            To="+18005551212",
+            From="+14158675310",
+            Caller="+14158675310",
+            CallSid="CA1234567890ABCDE",
+        )
+        self.assertTrue(
+            RequestValidator("12345").validate(
+                "https://example.com/myapp.php?foo=1&bar=2", params, "L/OH5YylLD5NRKLltdqwSvS0BnU="
+            )
+        )
+
+    def test_dashboard_auth(self):
+        self.assertEqual(self.c.get("/api/data").status_code, 401)
+        self.assertEqual(self.c.post("/api/start", json={}).status_code, 401)
+        self.assertTrue(self.c.get("/api/integrity", headers=self.bearer).json()["intact"])
+        self.assertEqual(self.c.post("/api/start", headers=self.bearer, json={}).status_code, 403)
+        self.assertIn("frame-ancestors", self.c.get("/").headers["content-security-policy"])
+
+    def test_dashboard_limits(self):
+        for _ in range(26):
+            r = self.c.get("/api/data")
+        self.assertEqual(r.status_code, 429)
+
+    def test_local_only(self):
+        with TestClient(create(Settings(self.path, self.cfg.operator))) as c:
+            self.assertEqual(c.post("/voice", data=self.form).status_code, 404)
+            self.assertTrue(c.get("/health").json()["ok"])
+            c.headers.update(self.bearer)
+            cid = c.post("/api/start", json={}).json()["id"]
+            data = {"id": cid, "kind": "say", "text": SAMPLE, "key": "unique-test-request"}
+            r = c.post("/api/turn", json=data)
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(c.post("/api/turn", json=data).json(), r.json())
+            self.assertEqual(c.post("/api/turn", json=dict(data, price=0)).status_code, 422)
+            self.assertEqual(
+                c.post("/api/turn", json=dict(data, kind="pin", text="12a4")).status_code, 422
+            )
+            self.assertEqual(c.post("/api/turn", json=dict(data, text="x" * 4100)).status_code, 413)
+
+    def test_default_does_not_enable_public_origin(self):
+        with self.assertRaises(ValueError):
+            Settings(self.path, self.cfg.operator, origin="http://example.com")
+        with self.assertRaises(ValueError):
+            Settings(self.path, "short")

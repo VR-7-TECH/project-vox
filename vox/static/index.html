@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Vox · Wholesale order desk</title>
+    <link rel="stylesheet" href="/ui/app.css" />
+    <link rel="stylesheet" href="/ui/quantity-review.css" />
+    <script src="/ui/quantity-review.js" defer></script>
+    <script src="/ui/dictate.js" defer></script>
+    <script src="/ui/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <div class="brand">
+          <svg
+            viewBox="0 0 38 34"
+            width="35"
+            height="34"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="4"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M3 11v6m8-12v21m8-12v16m8-23v15m8-19v9" /></svg
+          >Vox
+        </div>
+        <span class="division">Wholesale operations</span>
+        <div class="health">
+          <span id="link">Connecting</span><button id="lock">Lock</button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <article id="auth" class="card">
+        <h1>Open the order desk</h1>
+        <p>
+          Use the private link from the terminal or your operator key. Keep it
+          on this device.
+        </p>
+        <form id="unlock">
+          <label for="secret">Operator key</label
+          ><input
+            type="password"
+            id="secret"
+            required
+            autocomplete="off"
+          /><button class="primary">Unlock desk</button>
+        </form>
+      </article>
+      <p id="notice" role="status" hidden></p>
+      <div id="workspace" hidden>
+        <nav aria-label="Workspace">
+          <button data-page="desk" aria-current="page">Call desk</button>
+          <button data-page="orders">Orders</button>
+          <button data-page="stock">Inventory</button>
+          <button data-page="analytics">Performance</button>
+          <button data-page="audit">Audit trail</button>
+        </nav>
+        <div class="title">
+          <div>
+            <h1 id="heading">Call desk</h1>
+            <p id="sub"></p>
+          </div>
+          <button class="primary" id="start">＋ New rehearsal</button>
+        </div>
+        <section id="desk">
+          <aside>
+            <article class="card flush">
+              <div class="head">
+                <h2>Sessions</h2>
+                <span id="count" class="pill"></span>
+              </div>
+              <div id="calls"></div>
+            </article>
+            <article class="card customer" id="customer"></article>
+          </aside>
+          <article class="card flush conversation">
+            <div class="head">
+              <h2>Conversation</h2>
+              <span id="phase"></span>
+            </div>
+            <div class="context" id="context"></div>
+            <div
+              id="thread"
+              tabindex="0"
+              aria-label="Normalized conversation"
+              aria-live="polite"
+            ></div>
+            <div id="controls" hidden>
+              <div id="tips"></div>
+              <form id="send">
+                <button type="button" id="mic" hidden aria-pressed="false" aria-describedby="micInfo">Dictate</button>
+                <input
+                  id="entry"
+                  aria-label="Customer message or keypad digits"
+                  placeholder="Type what the buyer says…"
+                  maxlength="550"
+                  autocomplete="off"
+                  required
+                /><button class="primary" id="submit">Send</button>
+              </form>
+              <p id="micInfo" role="status" hidden></p>
+              <div class="low">
+                <button data-do="interrupt">Interrupt</button
+                ><button data-do="end">End session</button
+                ><label><input type="checkbox" id="read" />Read aloud</label>
+              </div>
+            </div>
+            <div id="staff"></div>
+          </article>
+          <aside id="right"></aside>
+        </section>
+        <section id="detail" hidden></section>
+      </div>
+    </main>
+    <footer>
+      Vox · Synthetic distributor data only
+      <span>No payment or fulfillment</span>
+    </footer>
+  </body>
+</html>

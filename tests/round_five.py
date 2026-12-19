@@ -1,0 +1,60 @@
+"""Author-written text questions after fixing the model at 4661551. Evaluation only."""
+
+QUESTIONS = {
+    "stock": [
+        "have you got any sparkling left",
+        "which of the cooking oils can you supply",
+        "what sizes are on your shelves",
+        "are there large cartons still in stock",
+        "does the warehouse have enough to fill this",
+        "is the long grain rice sold out",
+    ],
+    "review": [
+        "before we finish read everything back",
+        "tell me the amount i'm about to approve",
+        "give me a list of what i'm getting",
+        "what does the whole order come to now",
+        "can we go through the final figure again",
+        "can i hear the order one more time",
+    ],
+    "why": [
+        "where is that price difference coming from",
+        "how did you pick those pack sizes",
+        "will the new boxes hold just as much",
+        "why do i need so many little ones",
+        "help me understand the math behind that change",
+        "how much am i saving with that swap",
+    ],
+    "status": [
+        "can you look up the receipt number for me",
+        "was this recorded when the line cut out",
+        "i lost the call did my order go through",
+        "is there a booking in the system now",
+        "did that last one get confirmed",
+        "what reference do i give my accountant",
+    ],
+    "delivery": [
+        "what time do i need someone at the dock",
+        "can you tell me the delivery day again",
+        "which of our addresses did you pick",
+        "how soon will the driver arrive",
+        "will this come to our usual receiving bay",
+        "remind me of the drop off window",
+    ],
+    "staff": [
+        "let a customer service person handle it please",
+        "can you hand me off to the order desk",
+        "where can i reach your sales department",
+        "someone who works there should take this",
+        "put a human being on the line please",
+        "i need to speak to the duty manager",
+    ],
+    "help": [
+        "this is my first order how do i begin",
+        "i am lost could you guide me",
+        "what information do you need from me first",
+        "can you teach me how to order by phone",
+        "what can i say at this point",
+        "give me an example of how to ask for things",
+    ],
+}
