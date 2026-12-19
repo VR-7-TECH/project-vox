@@ -19,6 +19,7 @@ from twilio.request_validator import RequestValidator
 from .engine import ACTIVE, HELLO
 
 BUSY = '<Response><Reject reason="busy"/></Response>'
+PILOT_SECONDS = 240
 
 
 def digest(value):
@@ -40,9 +41,14 @@ def issue(desk, cfg, form):
         or form.get("Direction") != "inbound"
     ):
         raise HTTPException(403)
+    # A signed From filter reduces unwanted usage. It does not authenticate the buyer.
+    if cfg.pilot_from and form.get("From") != cfg.pilot_from:
+        return BUSY
     ticket = secrets.token_urlsafe(24)
-    now = desk.clock()
     with desk.store.db() as db:
+        now = desk.clock()
+        if cfg.pilot_until and now >= cfg.pilot_until:
+            return BUSY
         previous = db.execute("SELECT used FROM tickets WHERE sid=?", (digest(sid),)).fetchone()
         if previous and previous[0]:
             raise HTTPException(409)
@@ -98,8 +104,16 @@ def bind(desk, cfg, data, active):
     reconnect = data.get("connectionType") == "reconnect"
     if not isinstance(token, str):
         raise ValueError
-    now = desk.clock()
     with desk.store.db() as db:
+        now = desk.clock()
+        if cfg.pilot_from and (
+            now >= cfg.pilot_until
+            or data.get("from") != cfg.pilot_from
+            or data.get("to") != cfg.number
+            or data.get("direction") != "inbound"
+            or not cfg.call_slots
+        ):
+            raise ValueError
         t = db.execute("SELECT * FROM tickets WHERE sid=?", (digest(sid),)).fetchone()
         if not t or t["expires"] <= now or not hmac.compare_digest(t["secret"], digest(token)):
             raise ValueError
@@ -111,18 +125,25 @@ def bind(desk, cfg, data, active):
             ).fetchone()
             if not prior or not hmac.compare_digest(prior[0], match) or not t["used"]:
                 raise ValueError
+            until = t["expires"]
+            if cfg.pilot_until:
+                started = db.execute("SELECT started FROM calls WHERE id=?", (cid,)).fetchone()
+                if not started:
+                    raise ValueError
+                until = min(until, cfg.pilot_until, started[0] + PILOT_SECONDS)
+                if now >= until:
+                    raise ValueError
         else:
             if t["used"] or not cfg.call_slots:
                 raise ValueError
-            db.execute(
-                "UPDATE tickets SET used=1,expires=? WHERE sid=?", (now + ACTIVE, digest(sid))
-            )
+            until = min(now + PILOT_SECONDS, cfg.pilot_until) if cfg.pilot_until else now + ACTIVE
+            db.execute("UPDATE tickets SET used=1,expires=? WHERE sid=?", (until, digest(sid)))
             db.execute("INSERT INTO requests VALUES(?,'wire',?)", (cid, match))
     if not reconnect:
         desk.start("Twilio", cid)
     else:
-        desk.turn(cid, "interrupt", source="Twilio")
-    return cid, reconnect, t["expires"] if reconnect else now + ACTIVE
+        desk.turn(cid, "interrupt", source="Twilio", deadline=until)
+    return cid, reconnect, until
 
 
 def attach(app, desk, cfg, allow):
@@ -195,6 +216,8 @@ def attach(app, desk, cfg, allow):
                 if remaining <= 0:
                     raise asyncio.TimeoutError
                 msg = await asyncio.wait_for(ws.receive_json(), min(remaining, 90))
+                if desk.clock() >= until:
+                    raise asyncio.TimeoutError
                 now = time.monotonic()
                 while recent and recent[0] < now - 10:
                     recent.popleft()
@@ -263,7 +286,9 @@ def attach(app, desk, cfg, allow):
                     raise ValueError
                 else:
                     continue
-                r = await run_in_threadpool(desk.turn, cid, kind, txt, None, "Twilio")
+                r = await run_in_threadpool(
+                    desk.turn, cid, kind, txt, None, "Twilio", deadline=until
+                )
                 await say(r["reply"])
         except WebSocketDisconnect:
             pass

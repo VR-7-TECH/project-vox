@@ -600,11 +600,15 @@ function render() {
   $("sub").textContent =
     data.mode === "Bench"
       ? (data.mic ? "Local rehearsal · Offline dictation · Synthetic stock" : "Local rehearsal · Typed turns with synthetic stock")
-      : "Phone workspace · " +
+      : (data.pilot_until ? "Private phone test · " : "Phone workspace · ") +
         data.live.length +
         " connected · Synthetic stock per call · " +
-        (data.call_slots.used >= data.call_slots.allowed
+        (data.pilot_closed
+          ? "Test window closed"
+          : data.call_slots.used >= data.call_slots.allowed
           ? "New calls paused"
+          : data.pilot_until
+          ? "1 call available until " + new Date(data.pilot_until * 1000).toLocaleTimeString()
           : (data.call_slots.allowed - data.call_slots.used) + " test calls left");
   $("start").hidden = data.mode !== "Bench";
   $("desk").hidden = page !== "desk";

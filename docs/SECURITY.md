@@ -56,3 +56,9 @@ The tests use a synthetic account. Keypad digits are evidence of the channel onl
 - Admission counts are stored in the same SQLite database as signed call tickets. Twenty-four competing requests with different synthetic identifiers admitted exactly three at the pilot default. A successful admission consumes a slot even if setup fails. Retain storage and monitor actual provider usage.
 - The optional read-only pricing preview does not register the phone transport or business API. It ignores supplied account values, has a separate ephemeral database and cannot establish live-call performance.
 - Two experimental noise filters sometimes agreed on wrong numbers. They are confined to the diagnostic tools. The local microphone still withholds low-contrast audio. This guard has no control over Twilio speech recognition.
+
+## First-call controls
+
+The optional private pilot checks the caller number only after Twilio request validation. It matches the source, destination and direction again in [the setup event](https://www.twilio.com/docs/voice/conversationrelay/websocket-messages). It uses the same demo PIN and current-quote keypad challenge as the ordinary phone service. A caller ID can be spoofed. Keep the allowlisted number private. The application leaves it out of the SQLite database and the desk. The hosting platform and provider may have their own logs.
+
+The pilot requires a fixed UTC deadline and allows at most one admission on the retained database. Both initial setup and reconnect are checked against the cutoff. The session limit is four minutes in pilot mode. Each queued approval is checked again after the database writer lock is acquired. Expiry stops the application from processing further turns. This is not a billing guarantee. Keep the database, monitor usage, and review the number's renewal separately.

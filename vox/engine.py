@@ -668,7 +668,7 @@ class Desk:
             record(db, cid, now, "start", source, HELLO)
         return cid
 
-    def turn(self, cid, kind, text="", key=None, source="Bench"):
+    def turn(self, cid, kind, text="", key=None, source="Bench", *, deadline=None):
         start = time.perf_counter()
         if kind == "say":
             f = parse(text)
@@ -693,6 +693,10 @@ class Desk:
                 if prev:
                     return json.loads(prev[0])
             now = self.clock()
+            # Recheck after acquiring the SQLite write lock, even if a keypad
+            # approval was queued while this call was still in its test window.
+            if deadline is not None and now >= deadline:
+                raise TimeoutError
             s = json.loads(row["state"])
             s["turns"] += 1
             original = s["phase"]

@@ -158,6 +158,8 @@ def create(cfg: Settings):
             live=list(active),
             mode="Twilio" if cfg.origin else "Bench",
             mic=cfg.mic,
+            pilot_until=cfg.pilot_until or None,
+            pilot_closed=bool(cfg.pilot_until and desk.clock() >= cfg.pilot_until),
             call_slots={"used": issued, "allowed": cfg.call_slots} if cfg.origin else None,
         )
 

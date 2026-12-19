@@ -10,6 +10,8 @@ A restaurant orders 200 liters of oil. Only twelve of its usual 10 L boxes remai
 
 With the sample 50 water cases and 100 kg of rice, the first offer is **$796**. Keeping all the oil costs at least **$790**. The **$778.50** option includes ten liters less and requires a separate choice. A verified buyer can also request a keypad correction. No call takes payment or ships goods.
 
+For a private phone test, [pilot mode](docs/DEPLOY.md#private-first-call) restricts admissions to one designated caller ID, one call per database and a short time window. Caller ID is a filter. The buyer still needs the demo PIN and must approve the current quote.
+
 On a phone, use the keypad for the final two digits of each purchase or cancellation. Spoken codes cannot commit changes. The signed HTTPS and secure WebSocket exchange has been tested on loopback using a temporary certificate. Live voice service, carrier latency and external delivery are unverified. For synthetic data only. The internal receipt inbox is local. English, one fictional account and five products.
 
 ![Phone architecture, approval and commit flow](docs/voice-architecture.svg)
@@ -108,7 +110,7 @@ For speech use `requirements-voice.lock` instead of the base lock and start with
 
 ## Reproducing the tests
 
-The public release has 267 tests, including 2,400 price-floor cases and 2,400 budget cases inside two of those tests. Use requirements-voice.lock for all optional speech tests. The tests run against temporary synthetic databases. The optional encrypted loopback test needs the OpenSSL command-line tool and skips if that tool is absent. The included routing evaluation has 27 of 35 fresh questions correct. The 48 completed scripted transactions are local. See [evaluation](reports/EVALUATION.md) and [synthetic speech diagnostics](reports/ACOUSTIC.md) for limitations.
+The public release has 278 tests, including 2,400 price-floor cases and 2,400 budget cases inside two of those tests. Use requirements-voice.lock for all optional speech tests. The tests run against temporary synthetic databases. The optional encrypted loopback test needs the OpenSSL command-line tool and skips if that tool is absent. The included routing evaluation has 27 of 35 fresh questions correct. The 48 completed scripted transactions are local. See [evaluation](reports/EVALUATION.md) and [synthetic speech diagnostics](reports/ACOUSTIC.md) for limitations.
 
 The separate browser tests use Playwright and Chromium in a development environment. Use `python -m tools.browser_check` and `python -m tools.browser_demo`. Set VOX_BROWSER to an installed Chromium executable if needed. The optional `python -m tools.browser_voice` also uses FFmpeg with flite and the speech dependencies.
 

@@ -21,8 +21,8 @@ The included render.yaml describes an optional read-only calculator using [Rende
 
 | Variable | Exact meaning |
 |---|---|
-| VOX_MODE | twilio |
-| VOX_CALL_SLOTS | 3 for the first pilot. A cumulative admission count per database, never a daily allowance |
+| VOX_MODE | pilot for the private test below. Use twilio only for authorized wider access |
+| VOX_CALL_SLOTS | 1 for the private test. Use 0 to pause new calls. The count is cumulative per database |
 | VOX_ORIGIN | The public HTTPS origin only, no path, trailing slash, query or port |
 | VOX_DB | /data/desk.db |
 | VOX_OPERATOR | New random operator secret, at least 32 ASCII characters |
@@ -34,16 +34,27 @@ The included render.yaml describes an optional read-only calculator using [Rende
 
 Generate the operator value on your own computer with `py -3.12 -c "import secrets; print(secrets.token_urlsafe(32))"`. Store it in a password manager. Never share that secret with judges. The phone is the intended test surface. If the hosted dashboard becomes a required part of testing, first add a separate limited judge role and give credentials privately.
 
-3. After spending and deployment approval click **Deploy Web Service**. Verify the build, health check, WSS upgrade support and restart persistence. In a browser check your host followed by /health for {"ok":true}. At the root enter the operator secret. The top line should show a phone workspace. The local test buttons are disabled. Unsigned requests to the phone path must fail. Do not connect a real number if anything is unclear.
+3. After spending and deployment approval click **Deploy Web Service**. Verify the build, health check, WSS upgrade support and restart persistence. In a browser check your host followed by /health for {"ok":true}. At the root enter the operator secret. The top line should show Private phone test or Phone workspace, according to mode. The local test buttons are disabled. Unsigned requests to the phone path must fail. Do not connect a real number if anything is unclear.
 4. If the service shows an import failure, verify main, the Dockerfile and lockfile. For a health failure check PORT, VOX_ORIGIN, directory permissions and secret names. Never paste tokens in debug output.
 
 ### Before routing a number
 
 Use the [encrypted loopback test](LIVE-TEST.md) before connecting the carrier. Verify the actual host independently. For each purchase or cancellation the buyer must use their phone keypad. Speaking the digits never completes a phone transaction. If the caller is unable to use a keypad, offer the review queue with star or “representative”. The queue is a local record and cannot transfer a live call.
 
-### Pilot call limit
+### Private first call
 
-The authenticated dashboard shows remaining test calls. Three distinct signed inbound CallSids can request a Relay session by default, including failed setup attempts. Retries of one call do not consume a second slot. Further new calls receive [Reject](https://www.twilio.com/docs/voice/twiml/reject) as the first TwiML verb. Set VOX_CALL_SLOTS to 0 and redeploy to pause new admissions. Existing calls may continue. Database loss resets the counter. It cannot protect against all provider, hosting or phone-number charges.
+Choose a dedicated account, a persistent database and a single server process. Start routing only after authorization for phone use and charges. Complete the account's compliance checks before renting a number. Keep secrets in the host's environment settings. No website form can enable calls.
+
+1. Set `VOX_MODE=pilot`, `VOX_CALL_SLOTS=1` and the other required fields in the table. Put the consenting test phone's number, including + and country code, in `VOX_PILOT_FROM`. Keep the dedicated Twilio destination in `TWILIO_NUMBER`.
+2. Just before the test, open Windows PowerShell and run `[DateTimeOffset]::UtcNow.AddMinutes(20).ToUnixTimeSeconds()`. Copy the ten digits into `VOX_PILOT_UNTIL`. This absolute deadline must be no more than 30 minutes away at startup. An expired value keeps the service closed. Restarting it does not reset that timestamp.
+3. Check that the unlocked desk shows **Private phone test** and the expected local closing time. Use synthetic data. A signed call from a different number gets a busy response. The admitted caller has up to four minutes from socket setup, or less if the window closes sooner. They still enter a demo PIN and a fresh keypad approval. Reconnecting keeps the original deadline.
+4. With one call admitted, the operator sees **New calls paused**. Keep the database even if setup fails. Review the test before any wider access. Set the slot limit to zero to pause new calls. A new test requires explicit planning. Removing the caller and deadline values and choosing `twilio` enables broader access, so do so only with a separately approved plan.
+
+The restriction reduces unwanted traffic. Caller ID can be spoofed. Losing the database resets the slot count. Application timestamps cannot guarantee a provider billing cutoff. Rental, taxes, routing and provider charges may apply independently. Private pilot mode cannot serve as the judge's public test line.
+
+### Wider call limit
+
+The authenticated dashboard shows remaining test calls. In ordinary twilio mode, three distinct signed inbound CallSids can request a Relay session by default, including failed setup attempts. Retries of one call do not consume a second slot. Further new calls receive [Reject](https://www.twilio.com/docs/voice/twiml/reject) as the first TwiML verb. Set VOX_CALL_SLOTS to 0 and redeploy to pause new admissions. Existing calls may continue. Database loss resets the counter. It cannot protect against all provider, hosting or phone-number charges.
 
 Before judge access, arrange approved, monitored capacity through the last day of judging. Review remaining slots, balance and persistent storage. Choose an adequate cumulative limit and check it daily. A small exhausted pilot is unusable for judging. Re-test access on an independent telephone after any change. Do not reset the counter by deleting order data.
 

@@ -4,6 +4,10 @@
 
 From a project environment with dependencies installed, run `python -m unittest tests.test_transport tests.test_loopback -v`. The transport tests supply synthetic signed events. The loopback test starts Uvicorn on an available port on this computer. When OpenSSL is on the path, it generates a temporary certificate and verifies the server on both HTTPS and WSS. It then exercises a correction, stale code, fresh approval and reconnection. The certificate stays in the temporary directory. External routing, live audio, provider signatures and carrier timing still require an actual call.
 
+## Private phone test
+
+Before a real pilot, run `python -m unittest tests.test_pilot tests.test_loopback -v` with OpenSSL available. The local tests include a signed caller mismatch, missing caller ID, expiry before setup, expiry during approval, a session that reconnects, and an encrypted order correction. They contact no provider. Follow the [single-caller setup](DEPLOY.md#private-first-call) only with explicit authorization. Run the first corrected order on the designated phone. Keep the line private until wider access is authorized.
+
 ## Pass criteria for public testing
 
 - Use a dedicated project and fully fictional data. No real customer, order or card information. Obtain permission for recording and publication from every participant. Do not record account screens or PIN entry. Respect provider terms. If recording is not authorized, collect manual timing and outcome notes only, leave uncertain fields blank.

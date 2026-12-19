@@ -31,6 +31,13 @@ from .test_corrections import CHANGE
 
 class Loopback(unittest.TestCase):
     @unittest.skipUnless(shutil.which("openssl"), "The local TLS fixture needs OpenSSL")
+    def test_private_caller_over_tls(self):
+        result = self.run_session(repair=True, tls=True, pilot=True)
+        self.assertTrue(result["audit"])
+        self.assertEqual([s["orders"] for s in result["checks"]], [0, 0, 0, 1, 1])
+        self.assertEqual(result["checks"][-1]["total"], 76100)
+
+    @unittest.skipUnless(shutil.which("openssl"), "The local TLS fixture needs OpenSSL")
     def test_signed_call_and_reconnect_over_tls(self):
         result = self.run_session(repair=True, tls=True)
         self.assertTrue(result["audit"])
@@ -47,7 +54,7 @@ class Loopback(unittest.TestCase):
         )
         self.assertEqual([row["orders"] for row in result["checks"]], [0, 0, 0, 1, 1])
 
-    def run_session(self, repair=False, transcribe=None, tls=False):
+    def run_session(self, repair=False, transcribe=None, tls=False, pilot=False):
         """The optional callback only receives a known synthetic caller phrase."""
         with tempfile.TemporaryDirectory() as folder, socket.socket() as listener:
             server_options = {}
@@ -94,6 +101,9 @@ class Loopback(unittest.TestCase):
                 "AC" + "1" * 32,
                 secrets.token_hex(16),
                 "+12025550122",
+                call_slots=1 if pilot else 3,
+                pilot_from="+12025550199" if pilot else "",
+                pilot_until=int(time.time()) + 600 if pilot else 0,
             )
             app = create(cfg)
             server = uvicorn.Server(
@@ -180,6 +190,8 @@ class Loopback(unittest.TestCase):
             connectionType="initial",
             customParameters=dict(ticket=ticket),
         )
+        if cfg.pilot_from:
+            setup.update({"from": form["From"], "to": form["To"], "direction": "inbound"})
 
         def open_socket():
             return connect(
