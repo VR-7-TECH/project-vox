@@ -1,4 +1,8 @@
-# Live test protocol · pending account access and spending approval
+# Live test protocol · phone activation pending
+
+## Test the phone adapter without a provider
+
+From a project environment with dependencies installed, run `python -m unittest tests.test_transport tests.test_loopback -v`. The transport tests supply synthetic signed events. The loopback test starts Uvicorn on an available port on this computer. When OpenSSL is on the path, it generates a temporary certificate and verifies the server on both HTTPS and WSS. It then exercises a correction, stale code, fresh approval and reconnection. The certificate stays in the temporary directory. External routing, live audio, provider signatures and carrier timing still require an actual call.
 
 ## Pass criteria for public testing
 
@@ -14,6 +18,7 @@ Prioritize the following checks on a real phone after access and cost approval. 
 
 | Case | Action | Required observation |
 |---|---|---|
+| Speakerphone | After readback, say “approve” and the current digits aloud. Repeat with a cancellation on a separately placed order. | Neither action changes stock. Request a fresh review or cancellation. Only a new keypad code may commit. |
 | Protected volume | Say “Keep all two hundred liters within seven hundred eighty dollars” and ask “Lowest price for the full order” | Reports a $10 gap without cutting volume. Forty 5 L boxes total $790 for the full basket. No stock movement until approval |
 | Correct by keypad | On the $796 quote say “Correct oil by keypad”, wait for the prompt, press 18 then pound and say “Use this amount” | Readback states 180 L. No order until separate pack consent and a new approval. Try disconnecting after the number in a separate test |
 | Price cap | Say “What fits within seven hundred and ninety two dollars?” on the $796 quote. Follow with “use budget option” | No initial edit. New draft stays at 200 L. Four 10 L and thirty-two 5 L boxes. $792 after separate split consent and a fresh approval |

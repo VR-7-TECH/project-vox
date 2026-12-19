@@ -22,13 +22,13 @@ References: [Twilio webhook security](https://www.twilio.com/docs/usage/security
 
 ## Optional local microphone
 
-Text and hosted modes deny microphone access and omit the transcribe endpoint. Voice practice enables same-origin capture for the private loopback UI. A bearer token, exact local origin, body size, type and rate checks protect the route. The decoder returns a draft and a low-contrast warning only. The app keeps PCM in memory for processing and does not write it to a database or send it to a cloud speech provider. Temporary memory, browser behavior and machine-level logging still matter. Use only fictional phrases and never enter an actual PIN or payment detail. A detected question mark on a spoken approval is rejected. Speech transcribers can lose punctuation, so prefer the explicit keypad challenge on a call.
+Text and hosted modes deny microphone access and omit the transcribe endpoint. Voice practice enables same-origin capture for the private loopback UI. A bearer token, exact local origin, body size, type and rate checks protect the route. The decoder returns a draft and a low-contrast warning only. The app keeps PCM in memory for processing and does not write it to a database or send it to a cloud speech provider. Temporary memory, browser behavior and machine-level logging still matter. Use only fictional phrases and never enter an actual PIN or payment detail. The desktop rehearsal accepts typed approval syntax. For a Twilio call, only the separate keypad channel can commit a purchase or a cancellation.
 
 A speech segment breaks pending keypad input, including a provisional speech event. A gap of eight seconds also clears partial digits. The separate public calculator never exposes catalog records outside its fixed synthetic example. Its hosted endpoint needs no operator credentials. Check account security, rotate any exposed credentials privately, and review recognized devices before enabling any live service.
 
 ## Version 0.3 review
 
-A provisional speech event now suppresses numeric keypad input until the provider sends a final prompt or an interruption clears the segment. Digits are discarded, never replayed. The star key can still reach the review queue. If a provider fails to finalize a segment, further numeric input may be ignored until a new utterance finishes. Test this with the actual carrier.
+A provisional speech event now suppresses numeric keypad input until the provider sends a final prompt. The 0.5.2 implementation keeps this protection across interruptions. Digits are discarded, never replayed. The star key can still reach the review queue. If a provider fails to finalize a segment, further numeric input may be ignored until a new utterance finishes. Test this with the actual carrier.
 
 A side question retires a pending purchase or cancellation challenge. A disconnected call retires pending codes and proposals even before a reconnect. An explicit status request reads the order state. Re-entering a matching old code cannot authorize a revised order. A cap can only be applied from a revalidated proposal. The buyer must select a lower volume, confirm a pack change if present and approve the revised quote separately.
 
@@ -41,6 +41,14 @@ The adapter now requests partial prompts and turn state in the [TwiML configurat
 A dropped-line question reads the current authenticated session's order when one exists. It has no authority to expose another call's order. For a different call the buyer should request staff review before ordering again. The review queue is local. There is no transfer or cross-call matching service. Treat questions as reads, never as permission to replay an order or cancel one.
 
 The packaged audio is a synthetic listening test assembled with local voices. No microphone data, customer information, telephone number, random order ID, authorization code, private account ID or provider key is used in the playback. The generator rejects malformed references and unexpected numeric secrets in these fixed test responses. It is for the test fixture only. Do not feed it production calls.
+
+## Phone authorization review · 0.5.2
+
+On a signed local test call we sent just the approval phrase from the earlier readback as a final speech transcript. The earlier code accepted it for a purchase and a cancellation. This test models an echo. It provides no evidence of how often echoes occur on an actual call.
+
+Vox now requests a keypad response on the telephone. The engine distinguishes the input channel before evaluating a code. A recognized spoken approval retires a pending challenge. Ask for a new review or a fresh cancellation and press the new digits. The telephone adapter preserves the [speech-only interruption setting](https://www.twilio.com/docs/voice/twiml/connect/conversationrelay) by omitting the optional [message override](https://www.twilio.com/docs/voice/conversationrelay/websocket-messages). A provisional speech segment continues to suppress digits if a separate interruption arrives before its final transcript. A missing final transcript may require the buyer to speak again.
+
+The tests use a synthetic account. Keypad digits are evidence of the channel only. No identity, physical key press or receipt of the complete readback is proven by a fixture. Test speakerphone feedback, delayed prompt events, phone networks and overlapping speech on a real call before relying on the demonstration.
 
 ## Version 0.5 review
 

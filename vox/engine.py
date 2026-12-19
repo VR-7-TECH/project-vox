@@ -95,6 +95,7 @@ def transcript(f):
     return {
         "pin": "Keypad · hidden",
         "approve": "Approval attempt · digits hidden",
+        "spoken_approval": "Phone approval withheld · keypad required",
         "yes": "Yes",
         "interrupt": "Speech interrupted",
         "unknown": "Unclear input · withheld",
@@ -114,7 +115,7 @@ def invalidate(s):
     s["deadline"] = 0
 
 
-def challenge(s, now, phase):
+def challenge(s, now, phase, source):
     options = [str(i) for i in range(11, 100) if str(i) not in s["used"]]
     if not options:
         s["phase"] = "Locked"
@@ -122,6 +123,8 @@ def challenge(s, now, phase):
     code = secrets.choice(options)
     s.update(phase=phase, code=code, deadline=now + QUOTE_TTL, revision=s["revision"] + 1, wrong=0)
     s["used"].append(code)
+    if source == "Twilio":
+        return f"To approve, press {code[0]} then {code[1]} on your keypad."
     return f"To approve, press {code[0]} then {code[1]}, or say approve {code[0]} {code[1]}."
 
 
@@ -308,7 +311,7 @@ def advance(db, row, s, now):
         s["phase"] = "Delivery"
         return f"Tomorrow, eight to ten in the morning, at {p['address']}, like last time. Does that work?"
     cap = f" Limit {money(p['limit'])}." if "limit" in p else ""
-    return summary(p, spoken=True) + cap + " " + challenge(s, now, "Approve")
+    return summary(p, spoken=True) + cap + " " + challenge(s, now, "Approve", row["source"])
 
 
 def complete(db, row, s, now, code):
@@ -474,13 +477,22 @@ def decide(db, row, s, f, now, pin):
         if phase in ("Approve", "Cancel approval"):
             s["phase"] = "Placed" if s["order"] else "Paused"
         return "I can't do that. I only use the account catalog and approved prices. Say review or ask for help."
+    if k == "spoken_approval":
+        if not s["code"]:
+            return "No active approval. Say review or ask for order status."
+        invalidate(s)
+        if s["order"]:
+            s["phase"] = "Placed"
+            return "The order stays in place. Say cancel again, then use your keypad to confirm."
+        s["phase"] = "Paused"
+        return "Nothing placed. Say review for a new code, then use your keypad to confirm."
     if k == "approve":
         return complete(db, row, s, now, f.digits)
     if k == "cancel":
         invalidate(s)
         if s["order"]:
             return f"Cancel {s['order']} for {money(s['plan']['total'])}? " + challenge(
-                s, now, "Cancel approval"
+                s, now, "Cancel approval", row["source"]
             )
         s.update(phase="Closed", cart={}, plan=None)
         return "Draft discarded. No order placed."
@@ -517,7 +529,7 @@ def decide(db, row, s, f, now, pin):
         )
     if s["order"]:
         if phase == "Cancel approval" and k == "review":
-            return f"Cancel {s['order']}? " + challenge(s, now, "Cancel approval")
+            return f"Cancel {s['order']}? " + challenge(s, now, "Cancel approval", row["source"])
         if phase == "Cancel approval":
             invalidate(s)
             s["phase"] = "Placed"
@@ -660,6 +672,10 @@ class Desk:
         start = time.perf_counter()
         if kind == "say":
             f = parse(text)
+            # A speech transcript can come from an echo of our own readback.
+            # Only the distinct DTMF event path may authorize a phone transaction.
+            if source == "Twilio" and f.kind == "approve":
+                f = Frame("spoken_approval")
         elif kind in {"pin", "approve", "interrupt", "quantity_key"}:
             f = Frame(kind, digits=text)
         else:

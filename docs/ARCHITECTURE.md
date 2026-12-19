@@ -22,7 +22,7 @@ flowchart TD
   W --> S
 ```
 
-The inbound webhook returns connection instructions and a short-lived opaque capability for that call. Relay handles speech recognition, synthesis and interruption. The adapter ignores provisional transcripts, buffers keypad digits in memory and sends one short final text token per reply. It processes events in order. Interrupts invalidate approval. The submitted architecture should label the phone and integration paths according to their actual live-test status.
+The inbound webhook returns connection instructions and a short-lived opaque capability for that call. Relay handles speech recognition, synthesis and interruption. The adapter rejects keypad digits during unfinished speech, buffers other digits in memory and sends one final text token per reply. It inherits the speech-only interruption setting from TwiML. Telephone speech can revise a draft, request cancellation or accept a pack mix. Only a complete keypad event can authorize the final stock change. It processes events in order. Interrupts invalidate approval. The submitted architecture should label the phone and integration paths according to their actual live-test status.
 
 ## Decision path
 

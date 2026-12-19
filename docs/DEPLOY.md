@@ -16,7 +16,7 @@ The included render.yaml describes an optional read-only calculator using [Rende
 
 [Render web services](https://render.com/docs/web-services) support web apps and WebSockets. [Free instances](https://render.com/docs/free) can sleep and lose data. A sleeping service or ephemeral SQLite database is unsuitable for the final entry. [Paid disk instructions](https://render.com/docs/disks) and [pricing](https://render.com/pricing) should be checked immediately before approval. A listed $7/month service plus a 1 GB disk at $0.25/GB-month is one starting estimate. Other charges, paid workspace choices and taxes may apply. Use an already authorized persistent host if available.
 
-1. From [Render Dashboard](https://dashboard.render.com/) select **New → Web Service**, select the authorized competition repository, branch main and Docker runtime. Inspect the auto-generated host name. Choose one instance. Under **Advanced** set health check path to `/health` and attach a writable persistent disk at `/data`. Provisioning can be billable. Obtain separate approval before creating resources. The image runs as UID 10001, so verify mount permissions. The Docker recipe has not been built here.
+1. From [Render Dashboard](https://dashboard.render.com/) select **New → Web Service**, select the authorized competition repository, branch main and Docker runtime. Inspect the auto-generated host name. Choose one instance. Under **Advanced** set health check path to `/health` and attach a writable persistent disk at `/data`. Provisioning can be billable. Obtain separate approval before creating resources. The image runs as UID 10001, so verify mount permissions. The free preview built the image on Render. The phone deployment and its disk permissions still need separate checks.
 2. In the environment settings supply these values directly through the host's secret controls. Do not put them in a repo, chat, screenshots, slides or shell history. Copy .env.example as a field reference only. If a final URL is unavailable until first deploy, create a unique draft service name and confirm the assigned origin before activating calls. Avoid exposing local mode through port forwarding.
 
 | Variable | Exact meaning |
@@ -36,6 +36,10 @@ Generate the operator value on your own computer with `py -3.12 -c "import secre
 
 3. After spending and deployment approval click **Deploy Web Service**. Verify the build, health check, WSS upgrade support and restart persistence. In a browser check your host followed by /health for {"ok":true}. At the root enter the operator secret. The top line should show a phone workspace. The local test buttons are disabled. Unsigned requests to the phone path must fail. Do not connect a real number if anything is unclear.
 4. If the service shows an import failure, verify main, the Dockerfile and lockfile. For a health failure check PORT, VOX_ORIGIN, directory permissions and secret names. Never paste tokens in debug output.
+
+### Before routing a number
+
+Use the [encrypted loopback test](LIVE-TEST.md) before connecting the carrier. Verify the actual host independently. For each purchase or cancellation the buyer must use their phone keypad. Speaking the digits never completes a phone transaction. If the caller is unable to use a keypad, offer the review queue with star or “representative”. The queue is a local record and cannot transfer a live call.
 
 ### Pilot call limit
 

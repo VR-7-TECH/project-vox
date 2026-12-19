@@ -63,6 +63,7 @@ def issue(desk, cfg, form):
         "ConversationRelay",
         url=cfg.origin.replace("https:", "wss:") + "/relay",
         welcomeGreeting=HELLO,
+        welcomeGreetingInterruptible="speech",
         language="en-US",
         dtmfDetection="true",
         partialPrompts="true",
@@ -174,9 +175,9 @@ def attach(app, desk, cfg, allow):
 
         async def say(reply):
             if reply:
-                await ws.send_json(
-                    dict(type="text", token=reply, last=True, interruptible=True, preemptible=True)
-                )
+                # Keep the speech-only interruption policy set in TwiML. A per-token
+                # boolean override would also let keypad input interrupt playback.
+                await ws.send_json(dict(type="text", token=reply, last=True, preemptible=True))
 
         try:
             data = await asyncio.wait_for(ws.receive_json(), 5)
@@ -203,7 +204,8 @@ def attach(app, desk, cfg, allow):
                 typ = msg.get("type")
                 if typ == "interrupt":
                     digits = ""
-                    speech_pending = False
+                    # An interrupt can arrive after the first interim prompt.
+                    # Only the final prompt ends that open speech segment.
                     kind, txt = "interrupt", ""
                 elif typ == "prompt":
                     # A new speech segment breaks keypad continuity, even before final STT.

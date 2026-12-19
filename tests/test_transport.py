@@ -59,6 +59,8 @@ class Session(unittest.TestCase):
         node = ET.fromstring(r.text).find("Connect/ConversationRelay")
         assert node is not None
         self.assertEqual(node.get("url"), "wss://unit.example/relay")
+        self.assertEqual(node.get("interruptible"), "speech")
+        self.assertEqual(node.get("welcomeGreetingInterruptible"), "speech")
         self.assertEqual(node.get("reportInputDuringAgentSpeech"), "any")
         self.assertEqual(node.get("dtmfDetection"), "true")
         self.assertEqual(node.get("partialPrompts"), "true")
@@ -83,12 +85,73 @@ class Session(unittest.TestCase):
         s.send_json({"type": "prompt", "last": True, "voicePrompt": text})
         r = s.receive_json()
         self.assertEqual((r["type"], r["last"]), ("text", True))
+        self.assertNotIn("interruptible", r, "Preserve the speech-only TwiML policy")
         return r["token"]
 
     def key(self, s, x):
         for digit in x:
             s.send_json({"type": "dtmf", "digit": digit})
         return s.receive_json()["token"]
+
+    def quote_for_keypad(self, ws, setup):
+        ws.send_json(setup)
+        self.speak(ws, SAMPLE)
+        self.key(ws, self.cfg.pin)
+        self.speak(ws, "still")
+        reply = self.speak(ws, "accept the split")
+        self.assertIn("$796.00", reply)
+        self.assertIn("on your keypad", reply)
+        self.assertNotIn("say approve", reply)
+        return self.poll()["calls"][0]["state"]["code"]
+
+    def test_echo_of_approval_cannot_place_an_order(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            code = self.quote_for_keypad(ws, setup)
+            stock = self.poll()["inventory"]
+            # The last words of the old voice prompt, without the lead-in.
+            reply = self.speak(ws, f"approve {code[0]} {code[1]}.")
+            self.assertIn("keypad", reply)
+            self.assertFalse(self.poll()["calls"][0]["state"]["code"])
+            self.assertFalse(self.poll()["orders"])
+            self.assertEqual(self.poll()["inventory"], stock)
+            self.assertIn("$796.00", self.speak(ws, "review"))
+            self.assertIn("doesn't match", self.key(ws, code))
+            fresh = self.poll()["calls"][0]["state"]["code"]
+            self.assertIn("placed", self.key(ws, fresh))
+            self.assertEqual(len(self.poll()["orders"]), 1)
+
+    def test_voice_cannot_cancel_even_with_current_code(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            code = self.quote_for_keypad(ws, setup)
+            self.key(ws, code)
+            stock = self.poll()["inventory"]
+            self.assertIn("on your keypad", self.speak(ws, "cancel"))
+            old = self.poll()["calls"][0]["state"]["code"]
+            self.assertIn("stays in place", self.speak(ws, "confirm code " + old))
+            self.assertEqual(self.poll()["orders"][0]["status"], "Placed")
+            self.assertEqual(self.poll()["inventory"], stock)
+            self.assertFalse(self.poll()["calls"][0]["state"]["code"])
+            self.speak(ws, "cancel")
+            self.assertIn("on your keypad", self.speak(ws, "review"))
+            fresh = self.poll()["calls"][0]["state"]["code"]
+            self.assertIn("doesn't match", self.key(ws, old))
+            self.assertIn("cancelled", self.key(ws, fresh))
+            self.assertEqual(self.poll()["orders"][0]["status"], "Cancelled")
+
+    def test_interrupt_is_not_the_end_of_an_unfinished_prompt(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE)
+            ws.send_json(dict(type="prompt", last=False, voicePrompt="wait", turnState="start"))
+            ws.send_json(dict(type="interrupt"))
+            for digit in self.cfg.pin:
+                ws.send_json(dict(type="dtmf", digit=digit))
+            self.assertIn("PIN", self.speak(ws, SAMPLE))
+            self.assertFalse(self.poll()["calls"][0]["state"]["auth"])
+            self.assertIn("still", self.key(ws, self.cfg.pin))
 
     def test_protocol_full_approval(self):
         setup = self.fixture()
