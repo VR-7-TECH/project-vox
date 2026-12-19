@@ -2,6 +2,10 @@
 
 **A wholesale ordering agent for stock shortages** · Twilio Voice AI Hackathon · Track 1 · MIT
 
+[Try a synthetic order in your browser](https://vr-7-tech.github.io/project-vox/desk/) · [Instructions](docs/BROWSER.md) · [Small price calculator](https://vr-7-tech.github.io/project-vox/)
+
+Choose **Use sample request**, **Enter demo PIN**, **Still** and **Accept split**. Check the price before approving. Choose **Change to 18 boxes** to retire the first approval. This typed test runs the Python order engine with SQLite in one tab. Reload to reset. No calls, payments or shipments.
+
 A restaurant orders 200 liters of oil. Only twelve of its usual 10 L boxes remain. Vox checks which packs of the same oil can supply the balance, computes the total with other goods, asks whether the change is acceptable and retires approval when the buyer interrupts.
 
 With the sample 50 water cases and 100 kg of rice, the first offer is **$796**. Keeping all the oil costs at least **$790**. The **$778.50** option includes ten liters less and requires a separate choice. A verified buyer can also request a keypad correction. No call takes payment or ships goods.
@@ -104,7 +108,7 @@ For speech use `requirements-voice.lock` instead of the base lock and start with
 
 ## Reproducing the tests
 
-The public release has 257 tests, including 2,400 price-floor cases and 2,400 budget cases inside two of those tests. Use requirements-voice.lock for all optional speech tests. The tests run against temporary synthetic databases. The included routing evaluation has 27 of 35 fresh questions correct. The 48 completed scripted transactions are local. See [evaluation](reports/EVALUATION.md) and [synthetic speech diagnostics](reports/ACOUSTIC.md) for limitations.
+The public release has 263 tests, including 2,400 price-floor cases and 2,400 budget cases inside two of those tests. Use requirements-voice.lock for all optional speech tests. The tests run against temporary synthetic databases. The included routing evaluation has 27 of 35 fresh questions correct. The 48 completed scripted transactions are local. See [evaluation](reports/EVALUATION.md) and [synthetic speech diagnostics](reports/ACOUSTIC.md) for limitations.
 
 The separate browser tests use Playwright and Chromium in a development environment. Use `python -m tools.browser_check` and `python -m tools.browser_demo`. Set VOX_BROWSER to an installed Chromium executable if needed. The optional `python -m tools.browser_voice` also uses FFmpeg with flite and the speech dependencies.
 

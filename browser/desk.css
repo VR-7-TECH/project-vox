@@ -1,0 +1,55 @@
+#loading {
+  max-width: 660px;
+  margin: clamp(40px, 12vh, 105px) auto;
+  padding: clamp(24px, 4vw, 45px);
+  line-height: 1.65;
+}
+#loading p {margin: 12px 0 18px; font-size: 15px}
+#loading .eyebrow {font-size: 12px; font-weight: 700; color: var(--teal); letter-spacing: .08em}
+#loading progress {width: 100%; accent-color: var(--teal)}
+#loading a, footer a {color: var(--teal); font-weight: 650}
+#loading .access {padding-top: 20px; border-top: 1px solid var(--line); margin-bottom: 0}
+#lock {color: #fff}
+#desk .conversation {min-width: 0}
+#tips button:first-of-type:not([data-do="approve"]):not([data-do="cancel"]) {
+  background: #ddf5ec; color: #075d4c; border-color: #92d8c1;
+}
+#tips button[data-do="approve"] {background: var(--teal);color: white; border-color: var(--teal)}
+#tips button:hover {text-decoration: underline}
+#sub {color: #394d62}
+#brief {padding: 19px 20px; border: 1px solid #d1e3e1; border-radius: 12px; background:#f4faf8}
+#brief b {font-size:11px; letter-spacing:1.1px; color:#006456}
+#brief h2 {font-size: 21px; margin:6px 0 4px; letter-spacing:-.55px}
+#brief p {color:#394e60; margin:0; line-height:1.5}
+#brief dl {display:grid; grid-template-columns:repeat(3,1fr); border-block:1px solid #d1e3e1; padding:12px 0; margin:15px 0 13px}
+#brief dl div {padding-left:12px;border-left:1px solid #d1e3e1}
+#brief dl div:first-child {padding:0;border:none}
+#brief dt {font-size:12px;color:#4f646d}
+#brief dd {margin:0;font-size:17px;font-weight:670;letter-spacing:-.35px}
+#brief .prompt {font-size:13px}
+.context {color:#294663; font-size:13px}
+#tips button, #tips button.small {min-height:34px}
+@media (min-width:736px) and (max-height:820px) {
+  #brief {padding:13px}
+  #brief dl {padding:7px 0;margin:9px 0}
+  #brief h2 {font-size:18px}
+  #brief .prompt {display:none}
+}
+@media(max-width:735px) {
+  #brief {padding:12px}
+  #brief dl {padding:8px 0;margin:9px 0 0}
+  #brief b, #brief .prompt {display:none}
+  #brief h2 {font-size:17px; margin-top:0}
+  #brief p {font-size:13px}
+  #brief dt {font-size:11px}
+  #brief dd {font-size:14px}
+  #brief dl div {padding-left:6px}
+  #desk .conversation {order:-1}
+  #desk > aside:first-child {order: 2}
+  #customer {display:none}
+  #thread {min-height: 155px; max-height: 34vh; height:auto}
+  #lock {font-size:12px}
+  #controls {padding: 12px}
+  #tips {max-height:150px;overflow:auto}
+  #sub {font-size:12px}
+}
