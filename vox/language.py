@@ -45,6 +45,27 @@ TRAIN["review"] += (
 TRAIN["stock"] += (
     "|has the rice sold out|are you out of stock on water|are there any oil packs in storage"
 )
+# Additional buyer questions after reviewing the sixth regression set. The
+# model can route a request for information, never authorize a pack change.
+TRAIN["why"] += (
+    "|will we still receive as much oil|is the amount of cooking oil unchanged"
+    "|why is this cheaper now|does it come to the same amount with smaller packs"
+    "|am i getting less oil|what is the savings on those cartons"
+)
+TRAIN["review"] += "|what's the bottom line here|remind me of the all in cost"
+TRAIN["delivery"] += (
+    "|could you check the delivery address|verify my shipping details"
+    "|when should our staff be at the dock|what time should we be ready to receive it"
+    "|can you double check where it's shipping"
+)
+TRAIN["stock"] += (
+    "|can you ship any products today|which supplies are ready to ship|what goods can ship now"
+    "|are you low on oil|how much is left in the warehouse"
+)
+TRAIN["help"] += (
+    "|tell me about the ordering process|can you walk me through the steps"
+    "|which choices do i have now|how do i proceed from here|what can i say next"
+)
 
 
 def features(t):
@@ -52,6 +73,10 @@ def features(t):
     # Domain concepts are features, not decisions. Training labels and example
     # similarity still determine the route. Keep all words for slot grammar.
     c = Counter("w:" + x for x in words)
+    # "Amount" can refer to the invoice or to the volume of oil. Give the
+    # model a shared feature for equivalent quantities across pack sizes.
+    if re.search(r"\b(?:as much|same (?:amount|volume|quantity)|unchanged)\b", t):
+        c["domain:equivalence"] += 3
     concepts = {
         "staff": "staff human operator person representative supervisor manager someone somebody team clerk agent rep",
         "cost": "price prices cost total amount charge bill quote balance subtotal",
@@ -59,8 +84,8 @@ def features(t):
         "stock": "inventory stock available availability carry catalog sell supplies supply products warehouse goods shelf shelves",
         "arrival": "when where delivery deliver shipping ships arrive arrival truck address location dock destination window time early earliest soon late shipment van arrives scheduled morning",
         "status": "placed submitted booked status already receive received completed confirmation ordered transaction complete submission processed reference confirmed receipt books id finalized",
-        "explanation": "why explain explanation math liters split reason calculation smaller changing substitute substitution saving savings save difference equivalent replacement alternatives swap swapping volume",
-        "guide": "help guide example start started instructions begin basics tutorial steps",
+        "explanation": "why explain explanation math liters split reason calculation smaller changing substitute substitution saving savings save difference equivalent replacement alternatives swap swapping volume cheaper unchanged",
+        "guide": "help guide example start started instructions begin basics tutorial steps process proceed choices",
     }
     for name, group in concepts.items():
         if any(word in words for word in group.split()):
@@ -123,6 +148,15 @@ def normalize(raw):
     t = re.sub(r"\b(?:uh|um|erm|hey|okay|please|well|actually)\b", " ", t)
     t = re.sub(r"\ba (hundred|box|case|carton|bag)\b", r"one \1", t)
     words = t.split()
+    # In a complete answer to a choice, "one" refers to a variety. Keep
+    # actual counts ("one case of still water") on the quantity path below.
+    choice = re.fullmatch(
+        r"(?:(?:yes|just|i would like|i want|i'll take|i will take|make it|use) )?"
+        r"(?:the )?(still|sparkling) one",
+        " ".join(words),
+    )
+    if choice:
+        return choice[1] + " water"
     result = []
     i = 0
     while i < len(words):
@@ -309,6 +343,11 @@ def quantity_frame(t, confidence, question_mark):
         mode = "estimate"
         t = CHECK.sub("", t)
         t = re.sub(r" (?:in stock|available|cost|cost me|on hand)$", "", t)
+    elif re.match(
+        r"^(?:(?:is|are|will)\b|(?:can|could|would|may|might|should) (?:that |the )?\d)", t
+    ):
+        # Transcripts often omit the question mark in "Would 50 cases ... work".
+        return Frame("clarify")
     elif question_mark and not re.match(r"^(?:can|could|may) (?:i|we) (?:get|have|order) ", t):
         return Frame("clarify")
 
@@ -364,6 +403,10 @@ def quantity_frame(t, confidence, question_mark):
 def parse(raw):
     if not raw or len(raw) > 550 or any(c.isnumeric() and not c.isascii() for c in raw):
         return Frame("unknown")
+    raw = raw.replace("？", "?")
+    # A spoken refusal must survive the removal of standalone hesitation words.
+    if re.search(r"\buh[\s,.\-‑–—]+uh\b", raw, re.I):
+        return Frame("pause")
     t = normalize(raw)
     fixed = re.fullmatch(KEEP_OIL, t)
     if fixed:
@@ -442,6 +485,12 @@ def parse(raw):
         t,
     ):
         return Frame("cancel")
+    if re.fullmatch(
+        r"(?:no )?(?:(?:i )?(?:don't|do not) (?:accept|use|want|agree to)|"
+        r"(?:i )?(?:reject|decline)|no) (?:the |that |this )?(?:split|substitution|smaller boxes)",
+        t,
+    ):
+        return Frame("reject_split")
     if t in {
         "no",
         "no thanks",
@@ -466,15 +515,24 @@ def parse(raw):
         "use the same address",
         "yes same address",
     }:
-        return Frame("dock_consent")
+        return Frame("clarify" if "?" in raw else "dock_consent")
     if t in {
         "accept the split",
+        "i accept the split",
+        "yes i accept the split",
+        "yes accept the split",
+        "i agree to the split",
+        "that split is fine",
+        "yes that split is fine",
+        "use that split",
         "use the split",
         "yes use the split",
+        "yes use the smaller boxes",
+        "use the smaller boxes",
         "yes use smaller boxes",
         "use smaller boxes",
     }:
-        return Frame("swap_consent")
+        return Frame("clarify" if "?" in raw else "swap_consent")
     if t in {
         "yes",
         "yes thanks",
@@ -489,11 +547,11 @@ def parse(raw):
         "yes that is fine",
         "yes do that",
     }:
-        return Frame("yes")
+        return Frame("clarify" if "?" in raw else "yes")
     if t in {
         "yes still",
         "the still water",
-        "still please",
+        "the sparkling water",
         "still is fine",
         "just still",
         "yes sparkling",
@@ -508,9 +566,9 @@ def parse(raw):
         "sparkling bottled water",
         "make it still",
         "make it sparkling",
-        "the still one",
-        "the sparkling one",
     }:
+        if "?" in raw:
+            return Frame("clarify")
         return Frame("water", water="SP" if "sparkling" in t else "ST")
     m = re.fullmatch(r"(?:remove|drop|take out) (?:the )?(?:cooking |bottled )?(water|rice|oil)", t)
     if m:

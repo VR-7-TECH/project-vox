@@ -1,0 +1,60 @@
+"""Separate AI-authored text set for 0.5.4. Excluded from runtime training."""
+
+QUESTIONS = {
+    "why": [
+        "Why the smaller oil packs?",
+        "What's the thinking behind swapping out the 10 litre boxes of oil?",
+        "Would I still get the same amount of oil with those little packs?",
+        "How much cheaper does the oil work out if it comes in the smaller size?",
+        "Do those smaller containers of oil really add up to ten liters?",
+        "If the big oil boxes are hard to get, what's the upside of splitting them into smaller packs?",
+    ],
+    "review": [
+        "What's my total so far?",
+        "Run through my order again, please.",
+        "What have I got in my basket right now?",
+        "Could you read back each item and how many I've got down for it?",
+        "How much does that all come to?",
+        "I lost track halfway through. Can you recap what's on the order?",
+    ],
+    "staff": [
+        "Human, please.",
+        "Can you put me through to the sales desk?",
+        "I'd like a real person to take over from here.",
+        "Could I speak to somebody on your team?",
+        "Get me a rep, would you?",
+        "I'm more comfortable talking this over with a member of staff. Can you connect me?",
+    ],
+    "delivery": [
+        "When's the truck due?",
+        "Where are you sending this shipment?",
+        "What day should we expect the delivery?",
+        "Which address have you got down for the drop?",
+        "Any idea what time the driver will get here?",
+        "We've got a couple of receiving sites. Which one is this load headed to?",
+    ],
+    "help": [
+        "How do I use this?",
+        "What can I ask you to do?",
+        "I'm new to ordering by chat. How do I get started?",
+        "What sort of instructions do you understand?",
+        "Is there a quick guide to using this ordering assistant?",
+        "Do I need to type things a certain way for you to understand me?",
+    ],
+    "stock": [
+        "What's in stock today?",
+        "Got any cooking oil on hand?",
+        "Which pack sizes are available right now?",
+        "Can you tell me what you've got left in the warehouse?",
+        "Anything out of stock at the moment?",
+        "Could you list the products you have on the shelves this week?",
+    ],
+    "status": [
+        "Did my order go through?",
+        "What's my order number?",
+        "Has that purchase been submitted yet?",
+        "Is there a reference number for this transaction?",
+        "Did the system actually register my order or is it still a draft?",
+        "I didn't catch the confirmation number. Can you give it to me again?",
+    ],
+}

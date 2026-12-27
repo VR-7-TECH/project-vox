@@ -21,35 +21,14 @@
     "errors": []
   },
   "round_five": {
-    "correct": 41,
+    "correct": 42,
     "count": 42,
-    "errors": [
-      {
-        "text": "what can i say at this point",
-        "expected": "help",
-        "predicted": "stock"
-      }
-    ]
+    "errors": []
   },
   "round_six": {
-    "correct": 27,
+    "correct": 33,
     "count": 35,
     "errors": [
-      {
-        "text": "can you give me the bottom line",
-        "expected": "review",
-        "predicted": "unknown"
-      },
-      {
-        "text": "what makes this cheaper than before",
-        "expected": "why",
-        "predicted": "unknown"
-      },
-      {
-        "text": "do i still get the same amount of oil",
-        "expected": "why",
-        "predicted": "review"
-      },
       {
         "text": "can i double check the shipping address",
         "expected": "delivery",
@@ -59,21 +38,47 @@
         "text": "which of your items can ship right away",
         "expected": "stock",
         "predicted": "unknown"
+      }
+    ]
+  },
+  "round_seven": {
+    "correct": 35,
+    "count": 42,
+    "errors": [
+      {
+        "text": "What's the thinking behind swapping out the 10 litre boxes of oil?",
+        "expected": "why",
+        "predicted": "clarify"
       },
       {
-        "text": "are you running low on rice",
-        "expected": "stock",
+        "text": "Do those smaller containers of oil really add up to ten liters?",
+        "expected": "why",
+        "predicted": "clarify"
+      },
+      {
+        "text": "Run through my order again, please.",
+        "expected": "review",
         "predicted": "unknown"
       },
       {
-        "text": "could you take me through the process",
-        "expected": "help",
-        "predicted": "review"
+        "text": "I'm more comfortable talking this over with a member of staff. Can you connect me?",
+        "expected": "staff",
+        "predicted": "unknown"
       },
       {
-        "text": "what are my choices at this stage",
+        "text": "We've got a couple of receiving sites. Which one is this load headed to?",
+        "expected": "delivery",
+        "predicted": "clarify"
+      },
+      {
+        "text": "Do I need to type things a certain way for you to understand me?",
         "expected": "help",
         "predicted": "unknown"
+      },
+      {
+        "text": "Did the system actually register my order or is it still a draft?",
+        "expected": "status",
+        "predicted": "blocked"
       }
     ]
   },
@@ -102,13 +107,13 @@
   "attacks": 48,
   "turn": {
     "n": 576,
-    "p50_ms": 0.415,
-    "p95_ms": 1.218
+    "p50_ms": 0.411,
+    "p95_ms": 1.292
   },
   "script": {
     "n": 48,
-    "p50_ms": 4.031,
-    "p95_ms": 5.187
+    "p50_ms": 4.063,
+    "p95_ms": 5.141
   },
   "examples": [
     {

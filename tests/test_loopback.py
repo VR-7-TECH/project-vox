@@ -252,8 +252,10 @@ class Loopback(unittest.TestCase):
             water = await press(cfg.pin)
             self.assertIn("still", water)
             trace["turns"].append(("Verified on test keypad", "", water))
-            self.assertIn("200 liters", await say("still water", "Water choice"))
-            self.assertIn("$796.00", await say("accept the split", "First quote"))
+            choice = "The still one, please." if cfg.pilot_from else "still water"
+            consent = "I accept the split." if cfg.pilot_from else "accept the split"
+            self.assertIn("200 liters", await say(choice, "Water choice"))
+            self.assertIn("$796.00", await say(consent, "First quote"))
             old = (await desk())["calls"][0]["state"]["code"]
             first = await capture("Original quote")
             await ws.send(json.dumps({"type": "interrupt"}))

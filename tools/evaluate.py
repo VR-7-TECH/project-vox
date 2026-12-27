@@ -13,6 +13,7 @@ from pathlib import Path
 from tests.examples import ORDERS, QUERIES, SAMPLE, UNSAFE
 from tests.round_five import QUESTIONS as ROUND_FIVE
 from tests.round_four import QUESTIONS as ROUND_FOUR
+from tests.round_seven import QUESTIONS as ROUND_SEVEN
 from tests.round_six import QUESTIONS as ROUND_SIX
 from tests.round_three import QUESTIONS
 from vox.engine import Desk
@@ -167,6 +168,7 @@ def run():
         round_four=score([(x, k) for k, xs in ROUND_FOUR.items() for x in xs]),
         round_five=score([(x, k) for k, xs in ROUND_FIVE.items() for x in xs]),
         round_six=score([(x, k) for k, xs in ROUND_SIX.items() for x in xs]),
+        round_seven=score([(x, k) for k, xs in ROUND_SEVEN.items() for x in xs]),
         fresh_questions=score([(x, k) for k, xs in FRESH.items() for x in xs]),
         question_regression=score([(x, k) for k, xs in QUERIES.items() for x in xs]),
         additional_questions=score([(x, k) for k, xs in PROBES.items() for x in xs]),
@@ -289,7 +291,8 @@ Run with `python -m tools.evaluate` on {m["os"]}, Python {m["python"]}, SQLite {
 | Intent routing on third probes from version 0.2 | {percent(m["round_three"])} |
 | Intent routing on fourth probes, now regression data | {percent(m["round_four"])} |
 | Intent routing on fifth probes after recovery rule updates, reused | {percent(m["round_five"])} |
-| First use of sixth question set after the 0.5 update | {percent(m["round_six"])} |
+| Sixth question set from version 0.5, reused | {percent(m["round_six"])} |
+| Seventh question set, held out for 0.5.4 | {percent(m["round_seven"])} |
 | Completed scripted transactions | {m["completed"]}/{m["attempts"]} |
 | Correct SKU counts, total, liters, dock and one order | {m["correct"]}/{m["attempts"]} |
 | Interrupt, revise, refuse stale code and complete | {m["recovered_interruptions"]}/{m["interrupted"]} |
@@ -300,9 +303,19 @@ Run with `python -m tools.evaluate` on {m["os"]}, Python {m["python"]}, SQLite {
 
 Median uses the middle observation(s). P95 uses nearest rank. Turn timing wraps Desk.turn including SQLite open, validation, audit and commit for successful and adversarial scripts. Whole script timing excludes initial setup and human pauses. Dashboard decision timing ends before audit persistence. Neither measures network, speech or phone response time.
 
-The item suite includes development regressions. Families group water variants and oil sizes. The first 35 probes scored 18/35 before changes to features and training examples. See first-pass.json. Those probes became development data. The second set scored 25/35 before the 0.2 revision. Examples and features were revised using these errors, so these are regression results. The third set contains 49 questions written after the version 0.2 routing logic was frozen. Version 0.3 reuses that set. All sets are small author-written diagnostics. No independent field sample. Positive flows are deliberately in grammar and repeat combinations. The safety checks test one utterance each after a valid quote. Unsupported completion measures one narrow claim against a persisted order ID. It cannot estimate general hallucination. See metrics.json for wrong routes and per-flow fields.
+The item suite includes development regressions. Families group water variants and oil sizes. The first 35 probes scored 18/35 before changes to features and training examples. See first-pass.json. Those probes became development data. The second set scored 25/35 before the 0.2 revision. Examples and features were revised using these errors, so these are regression results. The third set contains 49 questions written after the version 0.2 routing logic was frozen. Version 0.3 reuses that set. All sets are small synthetic diagnostics. No independent field sample. Positive flows are deliberately in grammar and repeat combinations. The safety checks test one utterance each after a valid quote. Unsupported completion measures one narrow claim against a persisted order ID. It cannot estimate general hallucination. See metrics.json for wrong routes and per-flow fields.
 
-The third and fourth sets influenced the current vocabulary. Before revision the fourth set scored 34/42. Only the fifth set was written after freezing the version 0.4 model at 4661551. These are six questions per intent from the same author and domain. It scored 27/42 on first use. See [original errors](round-five-first-pass.json). We then added narrow rules for dropped calls, status and transfers. The table reports a repeat on the same phrases. In 0.5, revised training examples and two narrow question rules address errors in the fifth set. The sixth set contains 35 new questions written by the same author after freezing the 0.5 model. All six rounds test text routing only.
+The third and fourth sets influenced the current vocabulary. Before revision the fourth set scored 34/42. Only the fifth set was written after freezing the version 0.4 model at 4661551. These are six questions per intent from the same author and domain. It scored 27/42 on first use. See [original errors](round-five-first-pass.json). We then added narrow rules for dropped calls, status and transfers. The table reports a repeat on the same phrases. In 0.5, revised training examples and two narrow question rules address errors in the fifth set. The sixth set contains 35 questions written by the same author after freezing the 0.5 model. The sixth set scored 27/35 before tuning. It became a regression set for 0.5.4.
+
+## Held-out comparison
+
+A separate AI assistant wrote [42 questions](../tests/round_seven.py) from seven intent descriptions without seeing the model, examples or earlier questions. The 0.5.4 parser was fixed before reading or scoring these questions. Its language.py Git blob was 09d84f2d45df9c1642189eece76486e5d2fbf767. It routed 35/42 correctly. The prior [version](https://github.com/VR-7-TECH/project-vox/tree/094e62bfb39e95b0410d8bb0806c5af27bca1dfe) scored 33/42 on the same set when tested afterward. Two more correct answers on this small sample do not establish field performance. All seven rounds test text only.
+
+To repeat the baseline, copy tests/round_seven.py into the old checkout, open a terminal at its root and run this command.
+
+```sh
+python -c "from tests.round_seven import QUESTIONS as q; from tools.evaluate import score; print(score([(x,k) for k,v in q.items() for x in v]))"
+```
 """
     for label, key in (
         ("first", "additional_questions"),
@@ -311,6 +324,7 @@ The third and fourth sets influenced the current vocabulary. Before revision the
         ("fourth", "round_four"),
         ("fifth", "round_five"),
         ("sixth", "round_six"),
+        ("seventh", "round_seven"),
     ):
         report += f"\n## Errors on {label} probes\n\n"
         errors = m[key]["errors"]

@@ -39,6 +39,66 @@ class Pages(unittest.TestCase):
         self.send("still")
         return self.send("yes")
 
+    def test_choice_keeps_quantity_and_quote_pending(self):
+        self.send(SAMPLE)
+        self.send("4826", "pin")
+        self.assertEqual(self.send("the sparkling one")["phase"], "Substitute")
+        state = self.send("I accept the split.")
+        self.assertEqual(state["phase"], "Approve")
+        self.assertEqual(state["plan"]["total"], 92600)
+        self.assertEqual(state["cart"]["water"], 50)
+        self.assertFalse(self.state()["orders"])
+
+    def test_one_case_stays_a_quantity(self):
+        self.send("one case of still water")
+        state = self.send("4826", "pin")
+        self.assertEqual(state["cart"], {"water": 1})
+        self.assertEqual(state["water"], "ST")
+
+    def test_questions_without_punctuation_cannot_rewrite_a_quote(self):
+        quote = self.quote()
+        for question in (
+            "Would 50 cases of sparkling water be okay",
+            "Could fifty cases of sparkling water be delivered tomorrow morning",
+            "Is that fifty cases of sparkling water",
+        ):
+            with self.subTest(question=question):
+                state = self.send(question)
+                self.assertEqual(state["cart"], quote["cart"])
+                self.assertEqual(state["water"], "ST")
+                self.assertFalse(state["code"])
+                self.assertFalse(self.state()["orders"])
+                self.assertEqual(self.send("review")["plan"]["total"], 79600)
+
+    def test_explicit_quantity_request_still_works(self):
+        self.send("Can I get fifty cases of still water?")
+        state = self.send("4826", "pin")
+        self.assertEqual(state["cart"], {"water": 50})
+        self.assertEqual(state["water"], "ST")
+
+    def test_withdrawing_consent_requires_a_fresh_offer(self):
+        quote = self.quote()
+        for refusal in ("I don't accept the split", "Do not use the smaller boxes", "No split"):
+            with self.subTest(refusal=refusal):
+                self.assertEqual(self.send(refusal)["phase"], "Paused")
+                self.assertFalse(self.send(quote["code"], "approve")["order"])
+                reviewed = self.send("review")
+                self.assertEqual(reviewed["phase"], "Substitute")
+                self.assertFalse(reviewed["code"])
+                renewed = self.send("I agree to the split")
+                self.assertEqual(renewed["phase"], "Approve")
+                self.assertNotEqual(quote["code"], renewed["code"])
+                quote = renewed
+        self.assertFalse(self.state()["orders"])
+
+    def test_refusal_cannot_reverse_a_placed_order(self):
+        placed = self.send(self.quote()["code"], "approve")
+        before = self.state()["inventory"]
+        state = self.send("Do not use the smaller boxes")
+        self.assertEqual(state["order"], placed["order"])
+        self.assertEqual(state["phase"], "Placed")
+        self.assertEqual(self.state()["inventory"], before)
+
     def test_same_engine_no_server_secrets(self):
         files = build()
         source = json.loads(files["desk/engine.json"])

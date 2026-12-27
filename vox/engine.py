@@ -104,6 +104,9 @@ def transcript(f):
         "quantity": "Unsupported quantity",
         "cancel": "Request cancellation",
         "pause": "Hold",
+        "reject_split": "Declined alternative packs",
+        "swap_consent": "Requested alternative packs",
+        "dock_consent": "Requested previous address",
         "staff": "Request staff review",
         "use_budget": "Use budget option",
         "clear_budget": "Remove draft spending limit",
@@ -496,12 +499,15 @@ def decide(db, row, s, f, now, pin):
             )
         s.update(phase="Closed", cart={}, plan=None)
         return "Draft discarded. No order placed."
-    if k == "pause":
+    if k in {"pause", "reject_split"}:
         invalidate(s)
         if s["order"]:
             s["phase"] = "Placed"
             return "The order stays in place."
         s["phase"] = "Paused"
+        if k == "reject_split" and s["auth"] and "oil" in s["cart"]:
+            s["split"] = []
+            return "Split declined. Say a new box count, review the offer, or cancel the draft."
         return "Paused. Change an item, say review, or cancel the draft."
     if k == "help":
         if s["order"]:
@@ -633,6 +639,8 @@ def decide(db, row, s, f, now, pin):
     if k == "water" and "water" in s["cart"]:
         s["water"] = f.water
         return advance(db, row, s, now)
+    if phase == "Water" and k in {"clarify", "unknown"}:
+        return "I kept your quantities. Say still water or sparkling water."
     if k == "review":
         return advance(db, row, s, now)
     if k in {"yes", "swap_consent"} and phase == "Substitute":
@@ -646,6 +654,8 @@ def decide(db, row, s, f, now, pin):
     # An unresolved correction must never leave a previous acceptance code live.
     invalidate(s)
     s["phase"] = "Paused"
+    if phase == "Substitute" and k in {"clarify", "unknown"}:
+        return "I haven't applied the split. Say review to hear the offer or give a new box count."
     if k == "quantity":
         return "Use 1 to 500 whole units. Rice comes in 25 kilo bags. Please restate the line."
     return "I didn't change the draft. Say a product with quantity and unit, like 18 boxes of oil. Say review or representative for help."

@@ -10,9 +10,11 @@ from xml.etree import ElementTree
 from fastapi.testclient import TestClient
 
 from vox.config import Settings
+from vox.language import parse
 from vox.server import create
 
 from . import test_transport
+from .examples import SAMPLE
 
 
 class PrivatePilot(unittest.TestCase):
@@ -46,6 +48,77 @@ class PrivatePilot(unittest.TestCase):
     def setup_message(self):
         t = self.t
         return {**t.fixture(), "from": t.cfg.pilot_from, "to": t.cfg.number, "direction": "inbound"}
+
+    def check_choice(self, choice, acceptance, expected, sku):
+        t = self.t
+        setup = self.setup_message()
+        with t.ws() as ws:
+            ws.send_json(setup)
+            self.assertIn("PIN", t.speak(ws, SAMPLE))
+            self.assertIn("sparkling", t.key(ws, t.cfg.pin))
+            before = t.poll()["inventory"]
+            self.assertIn("200 liters", t.speak(ws, choice))
+            self.assertIn(expected, t.speak(ws, acceptance))
+            snapshot = t.poll()
+            state = snapshot["calls"][0]["state"]
+            self.assertEqual(state["phase"], "Approve")
+            self.assertEqual(state["water"], sku)
+            self.assertEqual(state["cart"], {"water": 50, "oil": 20, "rice": 100})
+            self.assertFalse(snapshot["orders"])
+            self.assertEqual(before, snapshot["inventory"])
+            self.assertIn("placed", t.key(ws, state["code"]))
+            self.assertEqual(len(t.poll()["orders"]), 1)
+
+    def test_still_choice_and_first_person_consent(self):
+        self.check_choice("The still one.", "I accept the split.", "$796.00", "ST")
+
+    def test_sparkling_choice_and_first_person_consent(self):
+        self.check_choice("The sparkling one, please.", "Yes, I accept the split.", "$926.00", "SP")
+
+    def test_questions_do_not_select_water_or_authorize_split(self):
+        t = self.t
+        setup = self.setup_message()
+        with t.ws() as ws:
+            ws.send_json(setup)
+            t.speak(ws, SAMPLE)
+            t.key(ws, t.cfg.pin)
+            before = t.poll()["inventory"]
+            self.assertIn("sparkling", t.speak(ws, "The still one?"))
+            self.assertFalse(t.poll()["calls"][0]["state"]["water"])
+            self.assertIn("200 liters", t.speak(ws, "I'll take the still one."))
+            for phrase in ("I accept the split?", "No, I don't accept the split.", "Sure."):
+                t.speak(ws, phrase)
+                snapshot = t.poll()
+                state = snapshot["calls"][0]["state"]
+                self.assertEqual(state["phase"], "Paused")
+                self.assertFalse(state["code"])
+                self.assertFalse(snapshot["orders"])
+                self.assertEqual(before, snapshot["inventory"])
+
+    def test_choice_grammar_is_closed(self):
+        for phrase in (
+            "Sure?",
+            "Sounds good?",
+            "Same address?",
+            "The sparkling water?",
+            "I accept the split？",
+            "I accept the split if the price drops.",
+            "I don't accept the split",
+            "Yes, I accept the split if it is free.",
+            "Not the still one.",
+            "The still one 20",
+            "The still 1",
+            "The still one or sparkling?",
+            "Uh-uh, still water.",
+            "Use the split, uh-uh.",
+            "I accept the split. Uh uh.",
+            "Uh, uh, same address.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertNotIn(
+                    parse(phrase).kind,
+                    {"yes", "swap_consent", "dock_consent", "water", "approve", "order", "context"},
+                )
 
     def post(self, fields, client=None):
         t = self.t
