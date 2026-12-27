@@ -46,3 +46,20 @@ jobs:
           if errorlevel 1 exit /b 1
           .venv\Scripts\python.exe -m unittest discover -v
           if errorlevel 1 exit /b 1
+      - name: Test a temporary synthetic connection on the validation branch
+        if: github.ref == 'refs/heads/vox-windows' && contains(github.event.head_commit.message, '[connection-check]')
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:LOCALAPPDATA 'ProjectVox'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          $exe = Join-Path $dir 'cloudflared.exe'
+          Invoke-WebRequest -Uri 'https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe' -OutFile $exe
+          $expected = '6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264'
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $expected) { throw 'Unexpected Cloudflare release hash' }
+          $env:VOX_TEST_BINARY = $exe
+          .\.venv\Scripts\python.exe -c "import os,sys; from tools.quick_tunnel import _installation; sys.exit(0 if os.path.samefile(_installation(),os.environ['VOX_TEST_BINARY']) else 1)"
+          if ($LASTEXITCODE -ne 0) { throw 'Unexpected binary path' }
+          .\.venv\Scripts\python.exe -c "from tools.private_pilot import check_connection; check_connection()"
+          if ($LASTEXITCODE -ne 0) { throw 'Check did not complete' }

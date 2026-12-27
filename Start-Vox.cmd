@@ -1,6 +1,6 @@
 @echo off
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0" || exit /b 1
 set "VOX_MODE=local"
 set "VOX_MIC=0"
 set "REQ=requirements.lock"
@@ -19,7 +19,7 @@ if not exist ".venv\Scripts\python.exe" (
 )
 ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check --only-binary=:all: -r "%REQ%"
 if errorlevel 1 goto error
-".venv\Scripts\python.exe" -m unittest discover
+".venv\Scripts\python.exe" -m unittest discover -s tests -t .
 if errorlevel 1 goto error
 if /i "%~1"=="check" (
   echo LOCAL CHECK PASSED. No Twilio call, tunnel or account access.

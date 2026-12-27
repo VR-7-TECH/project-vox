@@ -7,6 +7,7 @@ import secrets
 import socket
 import sqlite3
 import sys
+import tempfile
 import time
 import warnings
 import webbrowser
@@ -16,6 +17,7 @@ import httpx
 import uvicorn
 from starlette.responses import Response
 
+from tools.line_check import check_order
 from tools.quick_tunnel import ORIGIN, quick_tunnel
 from vox.config import Settings
 from vox.server import create
@@ -235,25 +237,95 @@ def probe(origin, marker):
         return check_edge(client, origin, marker)
 
 
+async def preflight(voice, origin, child):
+    """Use a throwaway app and a duplicate socket. Keep the same reserved port for the pilot."""
+    with tempfile.TemporaryDirectory() as folder, voice.dup() as listener:
+        cfg = pilot_settings(
+            Path(folder) / "probe.db",
+            origin,
+            "AC" + secrets.token_hex(16),
+            secrets.token_hex(32),
+            "+12025550121",
+            "+12025550127",
+        )
+        marker = secrets.token_hex(16)
+        app = create(cfg)
+        private = split_ports(app, listener.getsockname()[1], -1, marker)
+        server = uvicorn.Server(
+            uvicorn.Config(
+                private,
+                host=LOOPBACK,
+                port=0,
+                access_log=False,
+                log_level="warning",
+                proxy_headers=False,
+                ws="websockets-sansio",
+                ws_max_size=16384,
+                timeout_graceful_shutdown=3,
+                limit_concurrency=40,
+            )
+        )
+        task = asyncio.create_task(server.serve(sockets=[listener]))
+        stage = "HTTPS"
+        try:
+            async with asyncio.timeout(45):
+                for _ in range(10):
+                    if child.poll() is not None or task.done():
+                        raise ValueError
+                    try:
+                        if server.started and await asyncio.to_thread(probe, origin, marker):
+                            break
+                    except httpx.HTTPError:
+                        pass
+                    await asyncio.sleep(1)
+                else:
+                    raise ValueError
+                stage = "signed voice webhook, WebSocket or synthetic order"
+                await check_order(cfg, app.state.desk)
+                if child.poll() is not None or task.done():
+                    raise ValueError
+        except Exception:
+            raise ValueError(f"Check failed at {stage}. Leave Twilio disconnected.") from None
+        finally:
+            server.should_exit = True
+            await task
+    print("CONNECTION CHECK PASSED. Synthetic order corrected from $796 to $761.")
+    print("Old code rejected. One temporary order verified and discarded. No phone call.")
+
+
+def check_connection():
+    """Run only the fictional order and close the tunnel before returning."""
+    with reserve() as voice:
+        with quick_tunnel(voice.getsockname()[1]) as (origin, child):
+            asyncio.run(preflight(voice, origin, child))
+    print("Temporary connection closed.")
+
+
 def main():
     if not all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr)):
         raise ValueError("Use a private interactive terminal. Redirected input is disabled.")
-    unused(DB)
-    print("Private phone test. One caller, one admission, 20 minutes, 4 minutes per call.")
-    print("Twilio may charge for calls. Cloudflare handles the tunnel traffic.")
-    print("Use only synthetic orders. No settings will be changed in Twilio by this launcher.")
-    if input("After reviewing docs/PILOT.md, type PILOT to continue: ") != "PILOT":
+    print("CHECK tests a temporary Cloudflare connection with fictional data. No account needed.")
+    print("PILOT also prepares one inbound call. Twilio usage can be billable.")
+    print("Cloudflare proxies the connection. This launcher never edits Twilio or places calls.")
+    choice = input("Read docs/PILOT.md. Type CHECK or PILOT, or press Enter to stop: ")
+    if choice not in {"CHECK", "PILOT"}:
         return
-    account = read_secret("Account SID")
-    number = read_secret("Twilio destination number with + and country code")
-    caller = read_secret("Your test phone number with + and country code")
-    token = read_secret("Primary Twilio Auth Token")
-    # Validate before creating a temporary endpoint. Never pass secrets to cloudflared.
-    pilot_settings(DB, "https://check.trycloudflare.com", account, token, number, caller)
+    if choice == "CHECK":
+        check_connection()
+        return
+    unused(DB)
     with reserve() as voice, reserve() as desk:
         port = voice.getsockname()[1]
-        print("Starting the temporary phone tunnel...")
+        print("Starting a temporary connection and testing a fictional order...")
         with quick_tunnel(port) as (origin, child):
+            asyncio.run(preflight(voice, origin, child))
+            print("One caller, one admission, 20 minutes, 4 minutes per call. Keep inputs private.")
+            account = read_secret("Account SID")
+            number = read_secret("Twilio destination number with + and country code")
+            caller = read_secret("Your test phone number with + and country code")
+            token = read_secret("Primary Twilio Auth Token")
+            if child.poll() is not None:
+                raise ValueError("Connection closed. Leave Twilio disconnected.")
             cfg = pilot_settings(DB, origin, account, token, number, caller)
             unused(DB)
             print("Checking the public URL using unsigned HTTP requests only...")

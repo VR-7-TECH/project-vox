@@ -67,6 +67,9 @@ class Session(unittest.TestCase):
         self.assertEqual(node.get("partialPrompts"), "true")
         self.assertEqual(node.get("partialPromptOnHangup"), "false")
         self.assertEqual(node.get("includeInPrompt"), "turn-state")
+        self.assertEqual(node.get("applicationReconnect"), "true")
+        self.assertEqual(node.get("echoPromptFiltering"), "true")
+        self.assertEqual(node.get("elevenlabsTextNormalization"), "on")
         self.assertNotIn(self.form["From"], r.text)
         return {
             "type": "setup",

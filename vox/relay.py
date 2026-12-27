@@ -92,6 +92,8 @@ def issue(desk, cfg, form):
         interruptible="speech",
         reportInputDuringAgentSpeech="any",
         applicationReconnect="true",
+        echoPromptFiltering="true",
+        elevenlabsTextNormalization="on",
         preemptible="true",
         hints="canola oil,sparkling water,still water,kilograms,boxes,cases",
     )
