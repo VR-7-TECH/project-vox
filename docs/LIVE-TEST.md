@@ -6,7 +6,7 @@ From a project environment with dependencies installed, run `python -m unittest 
 
 ## Temporary two-way test
 
-[Use CHECK in the Windows launcher](PILOT.md) for a short, isolated internet test. The caller and the signing key are generated for this rehearsal. The real pilot database and account are not used. A passed rehearsal is evidence about HTTPS and WebSocket transport plus order correctness. It gives no carrier audio measurements. PILOT runs the check again on its own temporary address before requesting credentials.
+[Use Check-Connection.cmd and type CHECK](PILOT.md) for an isolated internet test. This path checks the local listener, waits up to 75 seconds for unsigned HTTPS readiness, and runs the signed order only once. The caller and the signing key are generated for this rehearsal. The real pilot database and account are not used. A passed rehearsal is evidence about HTTPS and WebSocket transport plus order correctness. It gives no carrier audio measurements. PILOT runs the check again on its own temporary address before requesting credentials.
 
 The phone adapter now requests echo filtering and ElevenLabs text normalization in [Conversation Relay](https://www.twilio.com/docs/voice/twiml/connect/conversationrelay). Mock tests verify the XML attributes. In a real test listen specifically for monetary amounts, dates and separated keypad digits. Try speaking during the choices on speakerphone. Recheck if the provider incorrectly suppresses a repeat of “still” or adds significant delay.
 

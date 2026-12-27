@@ -129,6 +129,11 @@ class Laptop(unittest.TestCase):
 
         with httpx.Client(transport=httpx.MockTransport(mock), trust_env=False) as client:
             self.assertFalse(pilot.check_edge(client, self.url, "mine"))
+        # A wrong session should stop before even an unsigned POST.
+        self.assertEqual(seen, ["/api/data"])
+        seen.clear()
+        with httpx.Client(transport=httpx.MockTransport(mock), trust_env=False) as client:
+            self.assertTrue(pilot.check_edge(client, self.url, "different"))
         self.assertEqual(seen, ["/api/data", "/voice"])
 
     def test_dead_tunnel_or_expiry_stops_server(self):

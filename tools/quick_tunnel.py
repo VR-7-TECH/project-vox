@@ -110,12 +110,22 @@ def _installation():
     )
 
 
-def _drain(pipe, result):
+def _drain(pipe, result, child):
     """Keep draining the merged output after the banner without retaining the log."""
     try:
         with pipe:
             for line in pipe:
                 if result.done():
+                    if "Registered tunnel connection" in line:
+                        child.vox_link = "up"
+                    elif "Unable to reach the origin" in line:
+                        child.vox_link = "origin"
+                    elif "no such host" in line:
+                        child.vox_link = "dns"
+                    elif "x509:" in line:
+                        child.vox_link = "tls"
+                    elif "Retrying connection" in line or "Failed to dial" in line:
+                        child.vox_link = "retry"
                     continue
                 row = re.search(r"(?:^|\s)INF\s+\|\s+(\S+)\s+\|\s*$", line)
                 if row and ORIGIN.fullmatch(row[1]):
@@ -165,7 +175,9 @@ def quick_tunnel(port):
     try:
         try:
             result = Future()
-            reader = threading.Thread(target=_drain, args=(child.stdout, result), daemon=True)
+            reader = threading.Thread(
+                target=_drain, args=(child.stdout, result, child), daemon=True
+            )
             reader.start()
             origin = result.result(timeout=STARTUP_SECONDS)
             running = child.poll() is None

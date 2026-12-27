@@ -17,6 +17,15 @@ import httpx
 import uvicorn
 from starlette.responses import Response
 
+from tools.connection import (
+    RETRYABLE,
+    CheckIssue,
+    check_local,
+    classify,
+    inspect_edge,
+    probe,
+    wait_edge,
+)
 from tools.line_check import check_order
 from tools.quick_tunnel import ORIGIN, prepare_client, quick_tunnel
 from vox.config import Settings
@@ -141,16 +150,10 @@ def pilot_settings(path, origin, account, token, number, caller):
 
 
 def check_edge(client, origin, marker=None):
-    # No Twilio credentials, signed requests or real caller details leave the laptop.
-    denied = client.get(origin + "/api/data")
-    voice = client.post(origin + "/voice", data={"Probe": "unsigned"})
-    return (
-        denied.status_code == 404
-        and (marker is None or denied.headers.get("x-vox-instance") == marker)
-        and not denied.content
-        and voice.status_code == 403
-        and voice.content == b'{"detail":"Forbidden"}'
-    )
+    try:
+        return inspect_edge(client, origin, marker)
+    except CheckIssue:
+        return False
 
 
 class PilotServer(uvicorn.Server):
@@ -189,8 +192,12 @@ class PilotServer(uvicorn.Server):
             try:
                 if await asyncio.to_thread(probe, cfg.origin, self.marker):
                     break
-            except httpx.HTTPError:
-                pass
+            except (httpx.HTTPError, CheckIssue, OSError) as exc:
+                code = classify(exc)
+                if code not in RETRYABLE:
+                    print(CheckIssue(code))
+                    self.should_exit = True
+                    return
             await asyncio.sleep(2)
         else:
             print("Tunnel check failed. Do not connect Twilio. Stop the tunnel and check setup.")
@@ -232,11 +239,6 @@ class PilotServer(uvicorn.Server):
         await super().shutdown(sockets)
 
 
-def probe(origin, marker):
-    with httpx.Client(trust_env=False, timeout=3, follow_redirects=False) as client:
-        return check_edge(client, origin, marker)
-
-
 async def preflight(voice, origin, child):
     """Use a throwaway app and a duplicate socket. Keep the same reserved port for the pilot."""
     with tempfile.TemporaryDirectory() as folder, voice.dup() as listener:
@@ -266,30 +268,29 @@ async def preflight(voice, origin, child):
             )
         )
         task = asyncio.create_task(server.serve(sockets=[listener]))
-        stage = "HTTPS"
+        stage = "LOCAL"
         try:
-            async with asyncio.timeout(45):
-                for _ in range(10):
-                    if child.poll() is not None or task.done():
-                        raise ValueError
-                    try:
-                        if server.started and await asyncio.to_thread(probe, origin, marker):
-                            break
-                    except httpx.HTTPError:
-                        pass
-                    await asyncio.sleep(1)
-                else:
-                    raise ValueError
-                stage = "signed voice webhook, WebSocket or synthetic order"
+            async with asyncio.timeout(10):
+                while not server.started:
+                    if task.done():
+                        raise CheckIssue("LOCAL")
+                    await asyncio.sleep(0.05)
+                await asyncio.to_thread(check_local, listener.getsockname()[1], marker)
+            print("[1/3] Local service passed. Checking HTTPS for up to 75 seconds...", flush=True)
+            stage = "NETWORK"
+            await wait_edge(probe, origin, marker, child, task)
+            print("[2/3] Private boundary passed. Checking the signed order...", flush=True)
+            stage = "ORDER"
+            async with asyncio.timeout(35):
                 await check_order(cfg, app.state.desk)
-                if child.poll() is not None or task.done():
-                    raise ValueError
-        except Exception:
-            raise ValueError(f"Check failed at {stage}. Leave Twilio disconnected.") from None
+            if child.poll() is not None or task.done():
+                raise CheckIssue("EXIT")
+        except Exception as exc:
+            raise CheckIssue(classify(exc, stage)) from None
         finally:
             server.should_exit = True
             await task
-    print("CONNECTION CHECK PASSED. Synthetic order corrected from $796 to $761.")
+    print("[3/3] CONNECTION CHECK PASSED. Synthetic order corrected from $796 to $761.")
     print("Old code rejected. One temporary order verified and discarded. No phone call.")
 
 
@@ -301,10 +302,27 @@ def run_preflight(voice, origin, child):
 
 def check_connection():
     """Run only the fictional order and close the tunnel before returning."""
+    print("Starting Cloudflare. No phone call or Twilio login needed.", flush=True)
     with reserve() as voice:
         with quick_tunnel(voice.getsockname()[1]) as (origin, child):
             run_preflight(voice, origin, child)
     print("Temporary connection closed.")
+
+
+def check_only():
+    """Check-only entry point. No route to pilot mode or account input."""
+    print("Project Vox 0.5.8 | Temporary Cloudflare test using fictional orders only.")
+    print("Cloudflare terms: https://www.cloudflare.com/website-terms/")
+    if input("Type CHECK to start, or press Enter to close: ").strip().upper() != "CHECK":
+        print("Cancelled. No tunnel started.")
+        return
+    try:
+        prepare_client()
+        check_connection()
+    except CheckIssue:
+        raise
+    except Exception:
+        raise ValueError("VOX-CLIENT  Check the Cloudflare installation and connection.") from None
 
 
 def main():
@@ -344,8 +362,12 @@ def main():
 
 
 if __name__ == "__main__":
+    only = sys.argv[1:] == ["--check-only"]
     try:
-        main()
+        if only:
+            check_only()
+        else:
+            main()
     except (KeyboardInterrupt, EOFError):
         print("Stopped.")
     except ValueError as e:
@@ -355,4 +377,5 @@ if __name__ == "__main__":
         print("Private setup failed. Check terminal, storage and port access.")
         sys.exit(1)
     finally:
-        print("If connected, restore Twilio's original routing. Check the number in Console.")
+        if not only:
+            print("If connected, restore Twilio's original routing. Check the number in Console.")

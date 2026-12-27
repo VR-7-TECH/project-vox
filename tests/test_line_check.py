@@ -55,7 +55,8 @@ class LineCheck(unittest.TestCase):
 
         class LocalClient(client):
             def __init__(self, *args, **kwargs):
-                super().__init__(*args, **kwargs, verify=trust or True)
+                kwargs["verify"] = trust or True
+                super().__init__(*args, **kwargs)
 
             async def post(self, url, **kwargs):
                 if url != ORIGIN + "/voice":
@@ -66,7 +67,8 @@ class LineCheck(unittest.TestCase):
             self.assertEqual(url, ORIGIN.replace("https:", "wss:") + "/relay")
             if break_ws:
                 raise OSError("synthetic private detail")
-            return connect(wss + host + "/relay", ssl=trust, **kwargs)
+            kwargs["ssl"] = trust
+            return connect(wss + host + "/relay", **kwargs)
 
         def check(origin, marker):
             self.assertEqual(origin, ORIGIN)

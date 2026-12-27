@@ -11,7 +11,7 @@ if /i "%~1"=="voice" (
 set "VOX_OPERATOR="
 set "VOX_OPEN=1"
 set "PORT=0"
-echo Starting the local Vox desk. The first setup downloads Python packages.
+echo Project Vox - The first setup downloads Python packages.
 echo Keep this window open. No phone call or paid service will start.
 if not exist ".venv\Scripts\python.exe" (
   py -3.12 -m venv .venv
@@ -19,6 +19,12 @@ if not exist ".venv\Scripts\python.exe" (
 )
 ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check --only-binary=:all: -r "%REQ%"
 if errorlevel 1 goto error
+if /i "%~1"=="connection" (
+  ".venv\Scripts\python.exe" -m tools.private_pilot --check-only
+  if errorlevel 1 goto connectionerror
+  pause
+  exit /b 0
+)
 ".venv\Scripts\python.exe" -m unittest discover -s tests -t .
 if errorlevel 1 goto error
 if /i "%~1"=="check" (
@@ -35,6 +41,10 @@ if /i "%~1"=="pilot" (
 ".venv\Scripts\python.exe" run.py
 if errorlevel 1 goto error
 exit /b 0
+:connectionerror
+echo Please share only the VOX- code. Leave Twilio disconnected.
+pause
+exit /b 1
 :pythonerror
 echo Install Python 3.12 using the Python install manager. See README.md.
 :error

@@ -48,11 +48,13 @@ jobs:
           if errorlevel 1 exit /b 1
       - name: Test a temporary synthetic connection on the validation branch
         if: github.ref == 'refs/heads/vox-windows' && contains(github.event.head_commit.message, '[connection-check]')
-        timeout-minutes: 3
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           .\.venv\Scripts\python.exe -c "import os,sys; from pathlib import Path; from tools.quick_tunnel import install_client,_installation; dest=install_client(Path(os.environ['LOCALAPPDATA'])); sys.exit(0 if os.path.samefile(_installation(),dest) else 1)"
           if ($LASTEXITCODE -ne 0) { throw 'Unexpected binary path' }
-          .\.venv\Scripts\python.exe -c "from tools.private_pilot import check_connection; check_connection()"
-          if ($LASTEXITCODE -ne 0) { throw 'Check did not complete' }
+          $lines = cmd /d /c "echo CHECK|call Check-Connection.cmd"
+          $result = $LASTEXITCODE
+          $lines | Select-String -Pattern 'VOX-|Local service passed|Private boundary passed|WebSocket connected|CONNECTION CHECK PASSED|Old code rejected|Temporary connection closed'
+          if ($result -ne 0 -or !($lines -match 'CONNECTION CHECK PASSED') -or !($lines -match 'Temporary connection closed')) { throw 'Check did not complete' }

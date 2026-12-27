@@ -7,8 +7,10 @@ from xml.etree import ElementTree
 
 import httpx
 from twilio.request_validator import RequestValidator
-from websockets.asyncio.client import connect
+from websockets.asyncio.client import connect as WebsocketClient
+from websockets.exceptions import WebSocketException
 
+from tools.connection import CheckIssue, classify, client_tls
 from vox.store import verify
 
 ORDER = (
@@ -17,12 +19,30 @@ ORDER = (
 )
 
 
+class connect(WebsocketClient):
+    """Keep the test signature on the original endpoint."""
+
+    def process_redirect(self, exc):
+        return exc
+
+
 def require(ok):
     if not ok:
         raise ValueError("Synthetic call check failed.")
 
 
 async def check_order(cfg, desk):
+    try:
+        await _exercise(cfg, desk)
+    except CheckIssue:
+        raise
+    except (OSError, WebSocketException, httpx.HTTPError) as exc:
+        raise CheckIssue(classify(exc, "SOCKET")) from None
+    except Exception:
+        raise CheckIssue("ORDER") from None
+
+
+async def _exercise(cfg, desk):
     # cfg is generated solely for this check. No real account, phone data or operator key.
     signer = RequestValidator(cfg.token)
     sid = "CA" + secrets.token_hex(16)
@@ -33,32 +53,41 @@ async def check_order(cfg, desk):
     def signed(path, params):
         return {"X-Twilio-Signature": signer.compute_signature(cfg.origin + path, params)}
 
-    async with httpx.AsyncClient(trust_env=False, timeout=5, follow_redirects=False) as client:
-        reply = await client.post(cfg.origin + "/voice", data=form, headers=signed("/voice", form))
-        require(reply.status_code == 200 and len(reply.content) < 4096)
-        node = ElementTree.fromstring(reply.content).find("Connect/ConversationRelay")
-        url = cfg.origin.replace("https://", "wss://") + "/relay"
-        require(node is not None and node.get("url") == url)
-        ticket = node.find("Parameter[@name='ticket']")
-        require(ticket is not None and ticket.get("value"))
-        setup = {
-            "type": "setup",
-            "callSid": sid,
-            "sessionId": "VX" + secrets.token_hex(16),
-            "accountSid": cfg.account,
-            "from": cfg.pilot_from,
-            "to": cfg.number,
-            "direction": "inbound",
-            "customParameters": {"ticket": ticket.get("value")},
-        }
+    try:
+        async with httpx.AsyncClient(
+            verify=client_tls(), trust_env=False, timeout=7, follow_redirects=False
+        ) as client:
+            reply = await client.post(
+                cfg.origin + "/voice", data=form, headers=signed("/voice", form)
+            )
+            require(reply.status_code == 200 and len(reply.content) < 4096)
+            node = ElementTree.fromstring(reply.content).find("Connect/ConversationRelay")
+            url = cfg.origin.replace("https://", "wss://") + "/relay"
+            require(node is not None and node.get("url") == url)
+            ticket = node.find("Parameter[@name='ticket']")
+            require(ticket is not None and ticket.get("value"))
+            setup = {
+                "type": "setup",
+                "callSid": sid,
+                "sessionId": "VX" + secrets.token_hex(16),
+                "accountSid": cfg.account,
+                "from": cfg.pilot_from,
+                "to": cfg.number,
+                "direction": "inbound",
+                "customParameters": {"ticket": ticket.get("value")},
+            }
+    except Exception as exc:
+        raise CheckIssue(classify(exc, "WEBHOOK")) from None
     async with connect(
         url,
+        ssl=client_tls(),
         additional_headers=signed("/relay", {}),
         open_timeout=6,
         close_timeout=2,
         max_size=16384,
         proxy=None,
     ) as ws:
+        print("Secure WebSocket connected. Verifying the correction...", flush=True)
 
         async def hear(phrase):
             message = json.loads(await asyncio.wait_for(ws.recv(), 5))

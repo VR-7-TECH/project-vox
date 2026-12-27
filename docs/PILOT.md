@@ -9,12 +9,29 @@
 ## Check the internet connection without a phone call
 
 1. Read the [Cloudflare Quick Tunnel guide](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) and [Cloudflare terms](https://www.cloudflare.com/website-terms/). The optional check opens a temporary public connection to two voice endpoints on your laptop. Cloudflare processes network metadata and fictional order messages. Keep your laptop awake and online. No Cloudflare account or domain is needed.
-2. Open **Start-Pilot.cmd**. Wait for the local tests, type **CHECK** and press Enter. Leave the prompt empty to cancel. This path never asks for your phone, a PIN, a password, your Account SID or an Auth Token.
+2. Open **Check-Connection.cmd** in the extracted folder. This installs the pinned packages if needed and offers only the connection check. Type **CHECK** and press Enter. Leave the prompt empty to cancel. If you already have version 0.5.7, extract this release to a new folder first. Keep any existing pilot database private. This path never asks for your phone, a PIN, a password, your Account SID or an Auth Token.
 3. If the Cloudflare program is missing on your x64 Windows PC, type **GET** and press Enter to download the official [2026.12.2 release](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2). Vox verifies the published SHA-256 checksum before saving the executable under `%LOCALAPPDATA%\ProjectVox`. No Windows service, password or elevation is required. A different file there is never overwritten. To remove this copy after closing Vox, open that folder and delete only the cloudflared.exe you added.
-4. Wait for **CONNECTION CHECK PASSED**, the change from **$796 to $761** and **Temporary connection closed**. Close the window. Only share those success lines or the short error, never a full screenshot with personal details. The check exercises signed HTTPS, a secure WebSocket, typed speech events, keypad messages, stale-code refusal, order totals, a local receipt and audit verification. The test app discards its temporary database. There is no carrier call, no real customer, no payment and no change to Twilio.
+4. Watch the three stages. The HTTPS check can wait up to 75 seconds while the temporary address becomes ready. Only the unsigned readiness checks can retry. Wait for **CONNECTION CHECK PASSED**, the change from **$796 to $761** and **Temporary connection closed**. Close the window. Only share those success lines or the short error, never a full screenshot with personal details. The check exercises signed HTTPS, a secure WebSocket, typed speech events, keypad messages, stale-code refusal, order totals, a local receipt and audit verification. The test app discards its temporary database. There is no carrier call, no real customer, no payment and no change to Twilio.
 5. If the download is blocked, use [Cloudflare downloads](https://developers.cloudflare.com/tunnel/downloads/) → **Windows → MSI → 64-bit** and use the official installation location. Verify the publisher first. The launcher checks the cloudflared folder under Program Files before the portable location. It trusts a system installation you provision. Stop if you see an unexpected publisher or an existing cloudflared config. Do not disable security software, delete configurations or change certificate settings.
 
 **Stop here until a phone test is authorized.** Rental and provider charges are separate. A passing check cannot prove live recognition, credentials, real telephone access or a billing limit.
+
+### If the check stops
+
+Only share the final **VOX-** code. Keep all personal details, links and logs private. Do not edit Twilio or call the line. The previous generic HTTPS message cannot identify the cause. A new [Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) may take time to start. [Cloudflare troubleshooting](https://developers.cloudflare.com/tunnel/troubleshooting/) explains why a running client alone does not prove the origin works.
+
+| Final code | Meaning and action |
+|---|---|
+| VOX-CLIENT or VOX-EXIT | Check the client installation and internet connection. Review the official download instructions above. Keep existing configurations in place. |
+| VOX-LOCAL | The isolated local listener did not pass. Check that the ZIP is fully extracted, close that instance of Vox and run Check-Pilot.cmd. |
+| VOX-DNS, VOX-NETWORK or VOX-TIMEOUT | The temporary name or connection did not work. Verify ordinary internet access and confirm this connection permits temporary tunnels. |
+| VOX-GATEWAY, VOX-PENDING or VOX-ORIGIN | The service or connection to Vox did not become ready. Wait a few minutes before trying the free check once more. |
+| VOX-ACCESS, VOX-REDIRECT or VOX-LIMIT | Access was denied, redirected or rate limited. Stop. Ask the network owner about permitted access or wait if rate limited. |
+| VOX-TLS | Certificate verification failed. Check Windows Settings → Time & language → Date & time. Keep security software, certificates and verification enabled. |
+| VOX-PRIVACY, VOX-MARKER or VOX-GUARD | A safety check failed. No signed test order was sent. Stop and report only that code. |
+| VOX-WEBHOOK, VOX-SOCKET, VOX-ORDER or VOX-PATH | The signed test, secure socket or correction could not be verified. Do not try PILOT. Report only the code. |
+
+This test always uses a temporary database, never a real number or a live slot. Do not start a new real pilot in a different folder if a previous pilot has already been used. Keep the original database for review.
 
 ## Before a phone test
 
