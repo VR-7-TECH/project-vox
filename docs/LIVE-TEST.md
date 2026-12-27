@@ -4,6 +4,12 @@
 
 From a project environment with dependencies installed, run `python -m unittest tests.test_transport tests.test_loopback -v`. The transport tests supply synthetic signed events. The loopback test starts Uvicorn on an available port on this computer. When OpenSSL is on the path, it generates a temporary certificate and verifies the server on both HTTPS and WSS. It then exercises a correction, stale code, fresh approval and reconnection. The certificate stays in the temporary directory. External routing, live audio, provider signatures and carrier timing still require an actual call.
 
+## Temporary two-way test
+
+[Use CHECK in the Windows launcher](PILOT.md) for a short, isolated internet test. The caller and the signing key are generated for this rehearsal. The real pilot database and account are not used. A passed rehearsal is evidence about HTTPS and WebSocket transport plus order correctness. It gives no carrier audio measurements. PILOT runs the check again on its own temporary address before requesting credentials.
+
+The phone adapter now requests echo filtering and ElevenLabs text normalization in [Conversation Relay](https://www.twilio.com/docs/voice/twiml/connect/conversationrelay). Mock tests verify the XML attributes. In a real test listen specifically for monetary amounts, dates and separated keypad digits. Try speaking during the choices on speakerphone. Recheck if the provider incorrectly suppresses a repeat of “still” or adds significant delay.
+
 ## Private phone test
 
 Before a real pilot, run `python -m unittest tests.test_pilot tests.test_admission tests.test_transport tests.test_loopback -v` with OpenSSL available. The local tests include a signed caller mismatch, missing caller ID, expiry before setup, expiry during approval, a session that reconnects, and an encrypted order correction. They also exercise duplicate signed POSTs, failed database writes, replayed partial speech and overlapping digits. They contact no provider. Follow the [single-caller setup](DEPLOY.md#private-first-call) only with explicit authorization. Run the first corrected order on the designated phone. Keep the line private until wider access is authorized.

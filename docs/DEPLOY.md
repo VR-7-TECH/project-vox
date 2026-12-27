@@ -43,7 +43,7 @@ Use the [encrypted loopback test](LIVE-TEST.md) before connecting the carrier. V
 
 ### Private first call
 
-For a temporary Windows laptop test use the [separate pilot launcher](PILOT.md) in place of the hosted setup below. Check-Pilot.cmd runs local tests. Start-Pilot.cmd asks for interactive consent before starting a temporary connection. The public preview stays isolated.
+For a temporary Windows laptop test use the [separate pilot launcher](PILOT.md) in place of the hosted setup below. Check-Pilot.cmd runs local tests. Start-Pilot.cmd offers CHECK for a disposable synthetic test or PILOT for a separately authorized call. Both check the two-way path before any account input. The public preview stays isolated.
 
 Choose a dedicated account, a persistent database and a single server process. Start routing only after authorization for phone use and charges. Complete the account's compliance checks before renting a number. Keep secrets in the host's environment settings. No website form can enable calls.
 

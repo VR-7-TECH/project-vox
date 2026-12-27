@@ -1,5 +1,6 @@
 """All processes and banners are simulated. No executable or internet access is needed."""
 
+import hashlib
 import io
 import os
 import subprocess
@@ -7,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+import httpx
 
 from tools import quick_tunnel as tunnel
 
@@ -24,6 +27,7 @@ class QuickTunnel(unittest.TestCase):
         self.exe = self.home / "ProjectVox" / "cloudflared.exe"
         self.exe.parent.mkdir()
         self.exe.touch()
+        self.enterContext(patch.object(tunnel, "EXE_SHA256", hashlib.sha256(b"").hexdigest()))
         env = {
             "USERPROFILE": str(self.home),
             "LOCALAPPDATA": str(self.home),
@@ -128,3 +132,58 @@ class QuickTunnel(unittest.TestCase):
             raise KeyboardInterrupt
         self.child.terminate.assert_called_once()
         self.child.wait.assert_called_once()
+
+    def test_verified_download_only_on_request(self):
+        self.exe.unlink()
+        payload = b"harmless test fixture"
+        response = httpx.Response(
+            200, content=payload, request=httpx.Request("GET", tunnel.DOWNLOAD)
+        )
+        with (
+            patch.object(tunnel, "EXE_SHA256", hashlib.sha256(payload).hexdigest()),
+            patch.object(tunnel.httpx, "stream") as download,
+            patch("builtins.input", return_value="GET") as prompt,
+        ):
+            download.return_value.__enter__.return_value = response
+            self.assertEqual(tunnel.prepare_client(), self.exe)
+            self.assertEqual(self.exe.read_bytes(), payload)
+            self.assertEqual(tunnel.prepare_client(), self.exe)
+            prompt.assert_called_once()
+            download.assert_called_once()
+            self.spawn.assert_not_called()
+
+    def test_cancel_download(self):
+        self.exe.unlink()
+        with (
+            patch.object(tunnel.httpx, "stream") as download,
+            patch("builtins.input", return_value=""),
+            self.assertRaisesRegex(ValueError, "cancelled"),
+        ):
+            tunnel.prepare_client()
+        download.assert_not_called()
+        self.assertFalse(self.exe.exists())
+
+    def test_bad_download_never_installed(self):
+        self.exe.unlink()
+        with (
+            patch.object(tunnel.httpx, "stream") as download,
+            self.assertRaisesRegex(ValueError, "checksum"),
+        ):
+            download.return_value.__enter__.return_value = httpx.Response(
+                200, content=b"wrong", request=httpx.Request("GET", tunnel.DOWNLOAD)
+            )
+            tunnel.install_client(self.home)
+        self.assertEqual(list(self.exe.parent.iterdir()), [])
+        self.spawn.assert_not_called()
+
+    def test_wrong_existing_client_preserved_and_blocked(self):
+        self.exe.write_bytes(b"wrong")
+        with (
+            patch.object(tunnel.httpx, "stream") as download,
+            self.assertRaisesRegex(ValueError, "checksum"),
+        ):
+            tunnel.prepare_client()
+        download.assert_not_called()
+        self.rejected()
+        self.assertEqual(self.exe.read_bytes(), b"wrong")
+        self.spawn.assert_not_called()

@@ -1,6 +1,5 @@
 """Exercise the laptop's two-way path without contacting Cloudflare or Twilio."""
 
-import asyncio
 import contextlib
 import tempfile
 import unittest
@@ -34,6 +33,7 @@ class LineCheck(unittest.TestCase):
                 ),
             )
         )
+        self.enterContext(patch.object(pilot, "prepare_client"))
         self.hidden = self.enterContext(patch.object(pilot, "read_secret"))
         self.output = self.enterContext(patch("builtins.print"))
         self.browser = self.enterContext(patch.object(pilot.webbrowser, "open_new_tab"))
@@ -124,7 +124,7 @@ class LineCheck(unittest.TestCase):
             port = voice.getsockname()[1]
             self.local_route("127.0.0.1:" + str(port))
             for _ in range(2):
-                asyncio.run(pilot.preflight(voice, ORIGIN, self.child))
+                pilot.run_preflight(voice, ORIGIN, self.child)
                 self.assertEqual(voice.getsockname(), ("127.0.0.1", port))
         self.assertEqual(len(set(self.synthetic_databases)), 2)
         self.assertFalse(any(p.exists() for p in self.synthetic_databases))
@@ -133,7 +133,7 @@ class LineCheck(unittest.TestCase):
     def test_bad_or_foreign_origin_rejected_before_connection(self):
         with pilot.reserve() as voice, patch.object(pilot, "probe") as probe:
             with self.assertRaises(ValueError):
-                asyncio.run(pilot.preflight(voice, "https://example.invalid", self.child))
+                pilot.run_preflight(voice, "https://example.invalid", self.child)
             probe.assert_not_called()
 
     @unittest.skipUnless(test_loopback.shutil.which("openssl"), "Local TLS needs OpenSSL")

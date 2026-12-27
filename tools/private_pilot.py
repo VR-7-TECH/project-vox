@@ -18,7 +18,7 @@ import uvicorn
 from starlette.responses import Response
 
 from tools.line_check import check_order
-from tools.quick_tunnel import ORIGIN, quick_tunnel
+from tools.quick_tunnel import ORIGIN, prepare_client, quick_tunnel
 from vox.config import Settings
 from vox.server import create
 from vox.store import Store
@@ -293,23 +293,31 @@ async def preflight(voice, origin, child):
     print("Old code rejected. One temporary order verified and discarded. No phone call.")
 
 
+def run_preflight(voice, origin, child):
+    # A Windows socket stays associated with its first completion port across dup().
+    # Use a selector here so the pilot can take over on a fresh event loop.
+    asyncio.run(preflight(voice, origin, child), loop_factory=asyncio.SelectorEventLoop)
+
+
 def check_connection():
     """Run only the fictional order and close the tunnel before returning."""
     with reserve() as voice:
         with quick_tunnel(voice.getsockname()[1]) as (origin, child):
-            asyncio.run(preflight(voice, origin, child))
+            run_preflight(voice, origin, child)
     print("Temporary connection closed.")
 
 
 def main():
     if not all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr)):
         raise ValueError("Use a private interactive terminal. Redirected input is disabled.")
+    print("Cloudflare terms: https://www.cloudflare.com/website-terms/")
     print("CHECK tests a temporary Cloudflare connection with fictional data. No account needed.")
     print("PILOT also prepares one inbound call. Twilio usage can be billable.")
     print("Cloudflare proxies the connection. This launcher never edits Twilio or places calls.")
     choice = input("Read docs/PILOT.md. Type CHECK or PILOT, or press Enter to stop: ")
     if choice not in {"CHECK", "PILOT"}:
         return
+    prepare_client()
     if choice == "CHECK":
         check_connection()
         return
@@ -318,7 +326,7 @@ def main():
         port = voice.getsockname()[1]
         print("Starting a temporary connection and testing a fictional order...")
         with quick_tunnel(port) as (origin, child):
-            asyncio.run(preflight(voice, origin, child))
+            run_preflight(voice, origin, child)
             print("One caller, one admission, 20 minutes, 4 minutes per call. Keep inputs private.")
             account = read_secret("Account SID")
             number = read_secret("Twilio destination number with + and country code")
