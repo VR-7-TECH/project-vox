@@ -43,6 +43,8 @@ Use the [encrypted loopback test](LIVE-TEST.md) before connecting the carrier. V
 
 ### Private first call
 
+For a temporary Windows laptop test use the [separate pilot launcher](PILOT.md) in place of the hosted setup below. Check-Pilot.cmd runs local tests. Start-Pilot.cmd asks for interactive consent before starting a temporary connection. The public preview stays isolated.
+
 Choose a dedicated account, a persistent database and a single server process. Start routing only after authorization for phone use and charges. Complete the account's compliance checks before renting a number. Keep secrets in the host's environment settings. No website form can enable calls.
 
 1. Set `VOX_MODE=pilot`, `VOX_CALL_SLOTS=1` and the other required fields in the table. Put the consenting test phone's number, including + and country code, in `VOX_PILOT_FROM`. Keep the dedicated Twilio destination in `TWILIO_NUMBER`.

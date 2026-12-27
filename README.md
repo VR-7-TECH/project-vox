@@ -12,6 +12,8 @@ A restaurant orders 200 liters of oil. Only twelve of its usual 10 L boxes remai
 
 With the sample 50 water cases and 100 kg of rice, the first offer is **$796**. Keeping all the oil costs at least **$790**. The **$778.50** option includes ten liters less and requires a separate choice. A verified buyer can also request a keypad correction. No call takes payment or ships goods.
 
+**Windows phone preparation** · Extract the ZIP and double-click **Check-Pilot.cmd** to check the laptop without an account or a tunnel. [Private test instructions](docs/PILOT.md) cover the separate, opt-in Windows launcher and its temporary address. Its network boundary was tested locally. A real Windows installation, Cloudflare tunnel and Twilio call still need verification.
+
 For a private phone test, [pilot mode](docs/DEPLOY.md#private-first-call) restricts admissions to one designated caller ID, one call per database and a short time window. Caller ID is a filter. The buyer still needs the demo PIN and must approve the current quote.
 
 If the signed setup is retried, Vox returns the same ticket until the original deadline. A failed local session write rolls back the ticket claim. See [recovery limits](docs/SECURITY.md#phone-retries-and-reconnects).
@@ -114,7 +116,7 @@ For speech use `requirements-voice.lock` instead of the base lock and start with
 
 ## Reproducing the tests
 
-The public release has 303 tests, including 2,400 price-floor cases and 2,400 budget cases inside two of those tests. Use requirements-voice.lock for all optional speech tests. The tests run against temporary synthetic databases. The optional encrypted loopback test needs the OpenSSL command-line tool and skips if that tool is absent. Vox recognized 35 of 42 questions in a new synthetic text set. The previous published version recognized 33 on those same questions. The 48 completed scripted transactions are local. See [evaluation](reports/EVALUATION.md) and [synthetic speech diagnostics](reports/ACOUSTIC.md) for limitations.
+The public release has 324 tests, including 2,400 price-floor cases and 2,400 budget cases inside two of those tests. Use requirements-voice.lock for all optional speech tests. The tests run against temporary synthetic databases. The optional encrypted loopback test needs the OpenSSL command-line tool and skips if that tool is absent. Vox recognized 35 of 42 questions in a new synthetic text set. The previous published version recognized 33 on those same questions. The 48 completed scripted transactions are local. See [evaluation](reports/EVALUATION.md) and [synthetic speech diagnostics](reports/ACOUSTIC.md) for limitations.
 
 The separate browser tests use Playwright and Chromium in a development environment. Use `python -m tools.browser_check` and `python -m tools.browser_demo`. Set VOX_BROWSER to an installed Chromium executable if needed. The optional `python -m tools.browser_voice` also uses FFmpeg with flite and the speech dependencies.
 

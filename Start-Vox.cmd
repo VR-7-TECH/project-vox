@@ -21,6 +21,17 @@ if not exist ".venv\Scripts\python.exe" (
 if errorlevel 1 goto error
 ".venv\Scripts\python.exe" -m unittest discover
 if errorlevel 1 goto error
+if /i "%~1"=="check" (
+  echo LOCAL CHECK PASSED. No Twilio call, tunnel or account access.
+  pause
+  exit /b 0
+)
+if /i "%~1"=="pilot" (
+  ".venv\Scripts\python.exe" -m tools.private_pilot
+  if errorlevel 1 goto error
+  pause
+  exit /b 0
+)
 ".venv\Scripts\python.exe" run.py
 if errorlevel 1 goto error
 exit /b 0
