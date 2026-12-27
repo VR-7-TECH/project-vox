@@ -1,0 +1,48 @@
+name: Windows pilot check
+
+on:
+  push:
+    branches: [main, vox-windows]
+    paths:
+      - '.github/workflows/windows-pilot.yml'
+      - '*.cmd'
+      - 'requirements*.lock'
+      - 'run.py'
+      - 'vox/**'
+      - 'tools/**'
+      - 'tests/**'
+      - 'browser/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pilot:
+    if: github.event.repository.private == false
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Run the Windows check without interactive input
+        shell: cmd
+        run: |
+          python --version
+          call Check-Pilot.cmd < NUL
+          if errorlevel 1 exit /b 1
+          .venv\Scripts\python.exe -m pip check
+          if errorlevel 1 exit /b 1
+      - name: Exercise optional speech tests and the signed two-port connection
+        shell: cmd
+        run: |
+          openssl version
+          if errorlevel 1 exit /b 1
+          .venv\Scripts\python.exe -m pip install --disable-pip-version-check --only-binary=:all: -r requirements-voice.lock
+          if errorlevel 1 exit /b 1
+          .venv\Scripts\python.exe -m unittest discover -v
+          if errorlevel 1 exit /b 1
