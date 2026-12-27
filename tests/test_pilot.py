@@ -138,6 +138,45 @@ class PrivatePilot(unittest.TestCase):
                 with self.subTest(field=field, value=value), self.assertRaises(ValueError):
                     self.configure(**{field: value})
 
+    def test_origin_requires_a_bare_https_hostname(self):
+        for origin in (
+            "https://api..invalid",
+            "https://.unit.example",
+            "https://-unit.example",
+            "https://unit-.example",
+            "https://unit.example.",
+            "https://" + "a" * 64 + ".example",
+            "https://unit." + "a" * 64,
+            "https://" + ".".join(["a" * 63] * 4),
+            "http://unit.example",
+            "https://unit.example:443",
+            "https://unit.example/voice",
+            "https://unit.example?test=1",
+            "https://unit.example#test",
+            "https://user@unit.example",
+            "https://unit.example\n",
+        ):
+            with self.subTest(origin=origin), self.assertRaises(ValueError):
+                self.configure(VOX_ORIGIN=origin)
+        for host in ("a.test", "vox-7.us1.unit.example", ".".join(["a" * 63] * 3 + ["b" * 61])):
+            origin = "https://" + host
+            with self.subTest(host=host):
+                self.assertEqual(self.configure(VOX_ORIGIN=origin).origin, origin)
+
+    def test_rejects_malformed_destination_and_copied_credentials(self):
+        for field, values in (
+            ("TWILIO_NUMBER", ["+1202555014١", "＋12025550144", "+12025550144\n"]),
+            ("TWILIO_AUTH_TOKEN", [" " * 32, "t" * 32 + "\n", "t" * 24 + "é", "t" * 23]),
+            ("VOX_OPERATOR", [" " * 32, "Z" * 32 + "\n", "Z" * 32 + "\x7f", "Z" * 31]),
+        ):
+            for case, value in enumerate(values):
+                with self.subTest(field=field, case=case):
+                    with self.assertRaises(ValueError) as caught:
+                        self.configure(**{field: value})
+                    self.assertNotIn(value, str(caught.exception))
+        cfg = self.configure(VOX_OPERATOR="x-" * 16, TWILIO_AUTH_TOKEN="t_" * 12)
+        self.assertEqual((cfg.operator, cfg.token), ("x-" * 16, "t_" * 12))
+
     def test_only_signed_caller_can_take_the_slot(self):
         t = self.t
         for source in [None, "anonymous", "+12025550101", ""]:

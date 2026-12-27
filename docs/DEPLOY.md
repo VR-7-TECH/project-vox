@@ -25,10 +25,10 @@ The included render.yaml describes an optional read-only calculator using [Rende
 | VOX_CALL_SLOTS | 1 for the private test. Use 0 to pause new calls. The count is cumulative per database |
 | VOX_ORIGIN | The public HTTPS origin only, no path, trailing slash, query or port |
 | VOX_DB | /data/desk.db |
-| VOX_OPERATOR | New random operator secret, at least 32 ASCII characters |
+| VOX_OPERATOR | Random operator secret, at least 32 visible ASCII characters without spaces. Keep stable across restarts |
 | VOX_PIN | Four fictional digits different from 4826, shared only in judge instructions |
 | TWILIO_ACCOUNT_SID | AC… from the intended dedicated Twilio account |
-| TWILIO_AUTH_TOKEN | Primary Auth Token of that account, never the API key SID |
+| TWILIO_AUTH_TOKEN | Primary Auth Token of that account. Check for hidden whitespace or pasted line breaks |
 | TWILIO_NUMBER | Approved dedicated inbound voice number, plus sign and country code included |
 | PORT | Keep the host-assigned value. Default 8787 |
 

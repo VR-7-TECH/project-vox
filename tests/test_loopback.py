@@ -178,6 +178,10 @@ class Loopback(unittest.TestCase):
         self.assertEqual((await client.post("/voice", data=form)).status_code, 403)
         reply = await client.post("/voice", headers=headers("/voice", form), data=form)
         self.assertEqual(reply.status_code, 200)
+        if cfg.pilot_from:
+            retry = await client.post("/voice", headers=headers("/voice", form), data=form)
+            self.assertEqual(retry.status_code, 200)
+            self.assertEqual(reply.content, retry.content)
         relay = ElementTree.fromstring(reply.content).find("Connect/ConversationRelay")
         self.assertEqual(relay.get("url"), "wss://vox.invalid/relay")
         self.assertEqual(relay.get("partialPrompts"), "true")

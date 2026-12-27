@@ -6,6 +6,22 @@ import secrets
 import time
 from dataclasses import dataclass, field
 
+PHONE_NUMBER = re.compile(r"\+[1-9][0-9]{7,14}")
+HOST_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+
+
+def _valid_origin(origin: str) -> bool:
+    # The exact origin is signed. Reject pasted paths and whitespace without rewriting it.
+    host = origin.removeprefix("https://")
+    if host == origin or len(host) > 253:
+        return False
+    labels = host.split(".")
+    return (
+        len(labels) >= 2
+        and re.fullmatch("[A-Za-z]{2,63}", labels[-1]) is not None
+        and all(HOST_LABEL.fullmatch(label) for label in labels[:-1])
+    )
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -31,7 +47,7 @@ class Settings:
                 and self.call_slots <= 1
                 and type(self.pilot_until) is int
                 and 0 < self.pilot_until <= time.time() + 1800
-                and re.fullmatch(r"\+[1-9][0-9]{7,14}", self.pilot_from)
+                and PHONE_NUMBER.fullmatch(self.pilot_from)
                 and self.pilot_from != self.number
             ):
                 raise ValueError("Check the pilot caller, slot count and 30-minute UTC deadline")
@@ -39,21 +55,21 @@ class Settings:
             raise ValueError("A public pricing preview cannot enable phone or dictation")
         if self.mic and self.origin:
             raise ValueError("Dictation is limited to local mode")
-        if len(self.operator) < 32 or not self.operator.isascii():
-            raise ValueError("Generate a random operator key of at least 32 ASCII characters")
+        if not re.fullmatch(r"[!-~]{32,}", self.operator):
+            raise ValueError("Set VOX_OPERATOR to at least 32 visible ASCII characters")
         if not re.fullmatch("[0-9]{4}", self.pin):
             raise ValueError("Set a four-digit sandbox PIN")
         if self.origin:
-            if not (
-                re.fullmatch(r"https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}", self.origin)
-                and re.fullmatch("AC[0-9a-fA-F]{32}", self.account)
-                and len(self.token) >= 24
-                and re.fullmatch(r"\+[1-9]\d{7,14}", self.number)
-                and self.pin != "4826"
-            ):
-                raise ValueError(
-                    "Check origin, Twilio credentials, E.164 number and a non-default sandbox PIN"
-                )
+            if not _valid_origin(self.origin):
+                raise ValueError("Set VOX_ORIGIN to https:// followed by the host name only")
+            if not re.fullmatch("AC[0-9a-fA-F]{32}", self.account):
+                raise ValueError("Check TWILIO_ACCOUNT_SID")
+            if not re.fullmatch(r"[!-~]{24,}", self.token):
+                raise ValueError("Check TWILIO_AUTH_TOKEN for missing or invalid characters")
+            if not PHONE_NUMBER.fullmatch(self.number):
+                raise ValueError("Set TWILIO_NUMBER to an E.164 number using ASCII digits")
+            if self.pin == "4826":
+                raise ValueError("Set a non-default sandbox PIN")
 
     @classmethod
     def env(cls):

@@ -667,16 +667,20 @@ class Desk:
 
     def start(self, source="Bench", cid=None):
         cid = cid or secrets.token_hex(8)
-        now = self.clock()
         with self.store.db() as db:
-            scope = cid if source == "Twilio" else "desk"
-            seed(db, scope)
-            db.execute(
-                "INSERT INTO calls VALUES(?,?,?,?,?,?)",
-                (cid, source, scope, now, now, encode(initial())),
-            )
-            record(db, cid, now, "start", source, HELLO)
+            self.start_in(db, source, cid, self.clock())
         return cid
+
+    @staticmethod
+    def start_in(db, source, cid, now):
+        """Create the call inside the caller's transaction, including its first audit event."""
+        scope = cid if source == "Twilio" else "desk"
+        seed(db, scope)
+        db.execute(
+            "INSERT INTO calls VALUES(?,?,?,?,?,?)",
+            (cid, source, scope, now, now, encode(initial())),
+        )
+        record(db, cid, now, "start", source, HELLO)
 
     def turn(self, cid, kind, text="", key=None, source="Bench", *, deadline=None):
         start = time.perf_counter()

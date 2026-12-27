@@ -2,6 +2,7 @@
 
 import concurrent.futures
 import os
+import sqlite3
 import tempfile
 import unittest
 from dataclasses import replace
@@ -12,7 +13,7 @@ from xml.etree import ElementTree as ET
 from fastapi.testclient import TestClient
 
 from vox.config import Settings
-from vox.relay import issue
+from vox.relay import digest, issue
 from vox.server import create
 
 from . import test_transport
@@ -58,6 +59,112 @@ class PilotAdmissions(unittest.TestCase):
             accepted = list(pool.map(single, range(24)))
         self.assertEqual(accepted.count("Connect"), 3)
         self.assertEqual(accepted.count("Reject"), 21)
+
+    def test_signed_retries_can_bind_first_response_once(self):
+        t = self.t
+        clock = [1_800_000_000]
+        t.app.state.desk.clock = lambda: clock[0]
+        first = t.fixture()
+        clock[0] += 10
+        second = t.fixture()
+        self.assertEqual(first, second)
+        with t.ws() as ws:
+            ws.send_json(first)
+            self.assertIn("PIN", t.speak(ws, "two boxes oil"))
+        with t.ws() as ws:
+            ws.send_json(second)
+            self.assertEqual(ws.receive_json()["type"], "end")
+        self.assertEqual(t.webhook().status_code, 409)
+        self.assertEqual(len(t.poll()["calls"]), 1)
+        self.assertEqual(t.poll()["call_slots"]["used"], 1)
+
+    def test_signed_retry_after_restart_binds_second_response(self):
+        t = self.t
+        setup = t.fixture()
+        with TestClient(create(t.cfg)) as restarted:
+            r = restarted.post("/voice", data=t.form, headers=t.signature(form=t.form))
+            self.assertEqual(r.status_code, 200)
+            token = ET.fromstring(r.text).find(".//Parameter").get("value")
+            self.assertEqual(token, setup["customParameters"]["ticket"])
+            with restarted.websocket_connect("/relay", headers=t.signature("/relay")) as ws:
+                ws.send_json(dict(setup, customParameters={"ticket": token}))
+                self.assertIn("PIN", t.speak(ws, "50 cases of water"))
+        self.assertEqual(len(t.poll()["calls"]), 1)
+        with t.app.state.desk.store.db(False) as db:
+            self.assertNotIn(token, "\n".join(db.iterdump()))
+
+    def test_competing_retries_return_one_capability(self):
+        t = self.t
+        desk = t.app.state.desk
+        with concurrent.futures.ThreadPoolExecutor(6) as pool:
+            replies = list(pool.map(lambda _: issue(desk, t.cfg, t.form), range(24)))
+        self.assertEqual(len(set(replies)), 1)
+        ticket = ET.fromstring(replies[0]).find(".//Parameter").get("value")
+        self.assertEqual(t.poll()["call_slots"]["used"], 1)
+        with desk.store.db(False) as db:
+            self.assertNotIn(ticket, "\n".join(db.iterdump()))
+            stored = db.execute("SELECT secret FROM tickets").fetchone()[0]
+        setup = t.fixture()
+        with t.ws() as ws:
+            ws.send_json(dict(setup, customParameters={"ticket": stored}))
+            self.assertEqual(ws.receive_json()["type"], "end")
+        with t.ws() as ws:
+            ws.send_json(setup)
+            self.assertIn("PIN", t.speak(ws, "one box oil"))
+
+    def test_duplicate_cannot_extend_or_reopen_the_setup_deadline(self):
+        t = self.t
+        clock = [1_800_000_000]
+        t.app.state.desk.clock = lambda: clock[0]
+        first = t.fixture()
+        clock[0] += 44
+        self.assertEqual(t.fixture(), first)
+        clock[0] += 1
+        self.assertEqual(t.webhook().status_code, 409)
+        with t.ws() as ws:
+            ws.send_json(first)
+            self.assertEqual(ws.receive_json()["type"], "end")
+        self.assertFalse(t.poll()["calls"])
+        self.assertEqual(t.poll()["call_slots"]["used"], 1)
+
+    def test_failed_call_start_rolls_back_ticket_consumption(self):
+        t = self.t
+        setup = t.fixture()
+        desk = t.app.state.desk
+        with patch("vox.engine.record", side_effect=sqlite3.OperationalError), t.ws() as ws:
+            ws.send_json(setup)
+            self.assertEqual(ws.receive_json()["type"], "end")
+        with desk.store.db(False) as db:
+            self.assertEqual(db.execute("SELECT used FROM tickets").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM calls").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM requests").fetchone()[0], 0)
+        self.assertEqual(setup, t.fixture())
+        with t.ws() as ws:
+            ws.send_json(setup)
+            self.assertIn("PIN", t.speak(ws, "three cases of water"))
+
+    def test_older_pending_ticket_can_still_bind_but_cannot_rotate(self):
+        t = self.t
+        setup = t.fixture()
+        with t.app.state.desk.store.db() as db:
+            db.execute(
+                "UPDATE tickets SET secret=?", (digest(setup["customParameters"]["ticket"]),)
+            )
+        self.assertEqual(t.webhook().status_code, 409)
+        with t.ws() as ws:
+            ws.send_json(setup)
+            self.assertIn("PIN", t.speak(ws, "one case of water"))
+
+    def test_capabilities_cannot_switch_calls(self):
+        t = self.t
+        a = t.fixture()
+        t.form["CallSid"] = "CA" + "b" * 32
+        b = t.fixture()
+        self.assertNotEqual(a["customParameters"], b["customParameters"])
+        with t.ws() as ws:
+            ws.send_json(dict(b, customParameters=a["customParameters"]))
+            self.assertEqual(ws.receive_json()["type"], "end")
+        self.assertFalse(t.poll()["calls"])
 
     def test_bad_slots_fail_closed(self):
         for n in (True, 10001, -1, "3", 0.01):

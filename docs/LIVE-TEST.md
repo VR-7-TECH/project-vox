@@ -6,7 +6,7 @@ From a project environment with dependencies installed, run `python -m unittest 
 
 ## Private phone test
 
-Before a real pilot, run `python -m unittest tests.test_pilot tests.test_loopback -v` with OpenSSL available. The local tests include a signed caller mismatch, missing caller ID, expiry before setup, expiry during approval, a session that reconnects, and an encrypted order correction. They contact no provider. Follow the [single-caller setup](DEPLOY.md#private-first-call) only with explicit authorization. Run the first corrected order on the designated phone. Keep the line private until wider access is authorized.
+Before a real pilot, run `python -m unittest tests.test_pilot tests.test_admission tests.test_transport tests.test_loopback -v` with OpenSSL available. The local tests include a signed caller mismatch, missing caller ID, expiry before setup, expiry during approval, a session that reconnects, and an encrypted order correction. They also exercise duplicate signed POSTs, failed database writes, replayed partial speech and overlapping digits. They contact no provider. Follow the [single-caller setup](DEPLOY.md#private-first-call) only with explicit authorization. Run the first corrected order on the designated phone. Keep the line private until wider access is authorized.
 
 ## Pass criteria for public testing
 

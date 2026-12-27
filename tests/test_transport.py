@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -387,6 +388,94 @@ class Session(unittest.TestCase):
             ws.send_json(dict(self.fixture(), customParameters={"ticket": "bad"}))
             self.assertEqual(ws.receive_json()["type"], "end")
         self.assertFalse(self.poll()["calls"])
+
+    def resume(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.speak(ws, SAMPLE)
+            self.key(ws, self.cfg.pin)
+            self.speak(ws, "still")
+            self.speak(ws, "accept the split")
+            code = self.poll()["calls"][0]["state"]["code"]
+            self.assertTrue(code)
+        return dict(setup, connectionType="reconnect", reconnectAttempt=1), code
+
+    def test_replay_of_interim_speech_only_commits_final_text_to_draft(self):
+        setup, old = self.resume()
+        before = self.poll()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.assertIn("Back", ws.receive_json()["token"])
+            for _ in range(497):
+                ws.send_json({"type": "prompt", "last": False, "voicePrompt": "cancel the order"})
+            for digit in old:
+                ws.send_json({"type": "dtmf", "digit": digit})
+            self.assertIn("180 liters", self.speak(ws, "make that eighteen boxes"))
+            snapshot = self.poll()
+            state = snapshot["calls"][0]["state"]
+            self.assertEqual(state["cart"]["oil"], 18)
+            self.assertEqual(state["phase"], "Substitute")
+            self.assertFalse(state["code"])
+            self.assertFalse(snapshot["orders"])
+            self.assertEqual(before["inventory"], snapshot["inventory"])
+            self.assertIn("$761.00", self.speak(ws, "I accept the split"))
+            self.assertIn("doesn't match", self.key(ws, old))
+            self.assertFalse(self.poll()["orders"])
+
+    def test_replay_never_relaxes_keypad_limit(self):
+        setup, _ = self.resume()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.assertIn("Back", ws.receive_json()["token"])
+            for _ in range(66):
+                ws.send_json({"type": "dtmf", "digit": "3"})
+            self.assertEqual(ws.receive_json()["type"], "end")
+        self.assertFalse(self.poll()["orders"])
+
+    def test_partial_allowance_is_bounded(self):
+        setup, _ = self.resume()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            self.assertIn("Back", ws.receive_json()["token"])
+            for _ in range(566):
+                ws.send_json({"type": "prompt", "last": False, "voicePrompt": "yes"})
+            self.assertEqual(ws.receive_json()["type"], "end")
+        self.assertFalse(self.poll()["orders"])
+
+    def test_partial_allowance_expires_after_reconnect(self):
+        setup, _ = self.resume()
+        with patch("vox.relay.time") as timer, self.ws() as ws:
+            timer.monotonic.side_effect = [100.0] + [110.0] * 66
+            ws.send_json(setup)
+            self.assertIn("Back", ws.receive_json()["token"])
+            for _ in range(66):
+                ws.send_json({"type": "prompt", "last": False, "voicePrompt": "change"})
+            self.assertEqual(ws.receive_json()["type"], "end")
+        self.assertFalse(self.poll()["orders"])
+
+    def test_partial_allowance_does_not_apply_on_first_connection(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            ws.send_json(setup)
+            for _ in range(66):
+                ws.send_json({"type": "prompt", "last": False, "voicePrompt": "change"})
+            self.assertEqual(ws.receive_json()["type"], "end")
+
+    def test_only_valid_setup_modes_can_claim_ticket(self):
+        setup = self.fixture()
+        for extra in (
+            dict(sessionId=""),
+            dict(connectionType="resume"),
+            dict(connectionType="reconnect"),
+        ):
+            with self.ws() as ws:
+                ws.send_json(dict(setup, **extra))
+                self.assertEqual(ws.receive_json()["type"], "end")
+        self.assertFalse(self.poll()["calls"])
+        with self.ws() as ws:
+            ws.send_json(dict(setup, connectionType="initial"))
+            self.assertIn("PIN", self.speak(ws, SAMPLE))
 
     def test_disconnect_invalidates_approval_before_reconnect(self):
         setup = self.fixture()

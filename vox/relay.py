@@ -20,6 +20,10 @@ from .engine import ACTIVE, HELLO
 
 BUSY = '<Response><Reject reason="busy"/></Response>'
 PILOT_SECONDS = 240
+SETUP_SECONDS = 45
+BURST_SECONDS = 10
+EVENT_LIMIT = 65
+MAX_REPLAY = 500
 
 
 def digest(value):
@@ -30,6 +34,13 @@ def authenticate(cfg, url, params, signature):
     if not cfg.origin or not signature:
         return False
     return RequestValidator(cfg.token).validate(url, params, signature)
+
+
+def setup_ticket(cfg, sid, nonce):
+    """Reproduce the same capability for a retry without storing it in SQLite."""
+    scope = ["vox-setup-v2", cfg.account, cfg.number, cfg.origin, cfg.pilot_from, sid, nonce]
+    message = json.dumps(scope, separators=(",", ":")).encode()
+    return hmac.digest(cfg.operator.encode(), message, "sha256").hex()
 
 
 def issue(desk, cfg, form):
@@ -44,24 +55,27 @@ def issue(desk, cfg, form):
     # A signed From filter reduces unwanted usage. It does not authenticate the buyer.
     if cfg.pilot_from and form.get("From") != cfg.pilot_from:
         return BUSY
-    ticket = secrets.token_urlsafe(24)
+    sid_key = digest(sid)
     with desk.store.db() as db:
         now = desk.clock()
-        if cfg.pilot_until and now >= cfg.pilot_until:
+        if not cfg.call_slots or (cfg.pilot_until and now >= cfg.pilot_until):
             return BUSY
-        previous = db.execute("SELECT used FROM tickets WHERE sid=?", (digest(sid),)).fetchone()
-        if previous and previous[0]:
-            raise HTTPException(409)
-        # Lifetime admissions for this database. Count before Connect, including
-        # failed setups. BEGIN IMMEDIATE serializes concurrent requests. Retries
-        # for the same provider call cannot exhaust extra slots.
-        used = db.execute("SELECT count(*) FROM tickets").fetchone()[0]
-        if not cfg.call_slots or (previous is None and used >= cfg.call_slots):
-            return BUSY
-        db.execute(
-            "INSERT OR REPLACE INTO tickets VALUES(?,?,?,0)",
-            (digest(sid), digest(ticket), now + 45),
-        )
+        previous = db.execute("SELECT * FROM tickets WHERE sid=?", (sid_key,)).fetchone()
+        if previous:
+            # A duplicate signed POST must not rotate a pending ticket or reset its clock.
+            if previous["used"] or previous["expires"] <= now:
+                raise HTTPException(409)
+            nonce = previous["secret"]
+            if not nonce.startswith("v2:"):  # Older builds only saved a digest.
+                raise HTTPException(409)
+        else:
+            # BEGIN IMMEDIATE serializes the limit check and initial admission.
+            used = db.execute("SELECT count(*) FROM tickets").fetchone()[0]
+            if used >= cfg.call_slots:
+                return BUSY
+            nonce = "v2:" + secrets.token_hex(24)
+            db.execute("INSERT INTO tickets VALUES(?,?,?,0)", (sid_key, nonce, now + SETUP_SECONDS))
+        ticket = setup_ticket(cfg, sid, nonce)
     response = ET.Element("Response")
     connect = ET.SubElement(response, "Connect")
     relay = ET.SubElement(
@@ -94,6 +108,9 @@ def bind(desk, cfg, data, active):
     if (
         not isinstance(sid, str)
         or not isinstance(session, str)
+        or not session
+        or data.get("connectionType", "initial") not in ("initial", "reconnect")
+        or not cfg.call_slots
         or not re.fullmatch("CA[0-9a-fA-F]{32}", sid)
     ):
         raise ValueError
@@ -111,11 +128,17 @@ def bind(desk, cfg, data, active):
             or data.get("from") != cfg.pilot_from
             or data.get("to") != cfg.number
             or data.get("direction") != "inbound"
-            or not cfg.call_slots
         ):
             raise ValueError
         t = db.execute("SELECT * FROM tickets WHERE sid=?", (digest(sid),)).fetchone()
-        if not t or t["expires"] <= now or not hmac.compare_digest(t["secret"], digest(token)):
+        if not t or t["expires"] <= now:
+            raise ValueError
+        # Legacy or already bound rows contain a digest. Only a pending v2
+        # admission carries a nonce, which is never accepted as a ticket.
+        expected = t["secret"]
+        if expected.startswith("v2:"):
+            expected = digest(setup_ticket(cfg, sid, expected))
+        if not hmac.compare_digest(expected, digest(token)):
             raise ValueError
         # Match a reconnect to the same provider session and original one-time capability.
         match = digest(session + "|" + token)
@@ -134,14 +157,16 @@ def bind(desk, cfg, data, active):
                 if now >= until:
                     raise ValueError
         else:
-            if t["used"] or not cfg.call_slots:
+            if t["used"]:
                 raise ValueError
             until = min(now + PILOT_SECONDS, cfg.pilot_until) if cfg.pilot_until else now + ACTIVE
-            db.execute("UPDATE tickets SET used=1,expires=? WHERE sid=?", (until, digest(sid)))
+            db.execute(
+                "UPDATE tickets SET used=1,expires=?,secret=? WHERE sid=?",
+                (until, digest(token), digest(sid)),
+            )
             db.execute("INSERT INTO requests VALUES(?,'wire',?)", (cid, match))
-    if not reconnect:
-        desk.start("Twilio", cid)
-    else:
+            desk.start_in(db, "Twilio", cid, now)
+    if reconnect:
         desk.turn(cid, "interrupt", source="Twilio", deadline=until)
     return cid, reconnect, until
 
@@ -211,6 +236,10 @@ def attach(app, desk, cfg, allow):
             speech_pending = False
             last_digit = 0.0
             recent = deque()
+            # Replayed interim STT can arrive in one burst. Allow an extra
+            # bounded batch only for non-actionable speech on a resumed socket.
+            replay_left = MAX_REPLAY if reconnect else 0
+            replay_end = time.monotonic() + BURST_SECONDS
             while True:
                 remaining = until - desk.clock()
                 if remaining <= 0:
@@ -219,12 +248,20 @@ def attach(app, desk, cfg, allow):
                 if desk.clock() >= until:
                     raise asyncio.TimeoutError
                 now = time.monotonic()
-                while recent and recent[0] < now - 10:
+                typ = msg.get("type")
+                interim = typ == "prompt" and (
+                    msg.get("last") is not True or msg.get("turnState", "end") != "end"
+                )
+                if interim and replay_left and now < replay_end:
+                    replay_left -= 1
+                    digits = ""
+                    speech_pending = True
+                    continue
+                while recent and recent[0] < now - BURST_SECONDS:
                     recent.popleft()
-                if len(recent) >= 65:
+                if len(recent) >= EVENT_LIMIT:
                     raise ValueError
                 recent.append(now)
-                typ = msg.get("type")
                 if typ == "interrupt":
                     digits = ""
                     # An interrupt can arrive after the first interim prompt.
@@ -233,9 +270,7 @@ def attach(app, desk, cfg, allow):
                 elif typ == "prompt":
                     # A new speech segment breaks keypad continuity, even before final STT.
                     digits = ""
-                    speech_pending = (
-                        msg.get("last") is not True or msg.get("turnState", "end") != "end"
-                    )
+                    speech_pending = interim
                     if speech_pending:
                         continue
                     kind, txt = "say", msg.get("voicePrompt")
