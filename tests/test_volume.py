@@ -183,7 +183,7 @@ class SignedQuantity(unittest.TestCase):
         t.key(s, "5932")
         t.speak(s, "still")
         t.speak(s, "yes")
-        code = t.poll()["calls"][0]["state"]["code"]
+        code = t.last_challenge
         self.assertIn("pound", t.speak(s, "use the keypad for oil"))
         return code
 
@@ -196,7 +196,7 @@ class SignedQuantity(unittest.TestCase):
             self.assertIn("180 liters", t.speak(s, "use this amount"))
             self.assertIn("$761.00", t.speak(s, "yes"))
             self.assertIn("doesn't match", t.key(s, old))
-            current = t.poll()["calls"][0]["state"]["code"]
+            current = t.last_challenge
             self.assertIn("placed", t.key(s, current))
             self.assertEqual(len(t.poll()["orders"]), 1)
 

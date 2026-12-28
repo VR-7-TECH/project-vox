@@ -1,5 +1,6 @@
 """Loopback ASGI fixtures. No account, speech service, network or real calls."""
 
+import re
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -85,17 +86,24 @@ class Session(unittest.TestCase):
     def poll(self):
         return self.c.get("/api/data", headers=self.bearer).json()
 
+    def hear(self, token):
+        # The test caller learns approval digits from the signed voice socket alone.
+        prompt = re.search(r"To approve, press ([0-9]) then ([0-9]) on your keypad", token)
+        if prompt:
+            self.last_challenge = "".join(prompt.groups())
+        return token
+
     def speak(self, s, text):
         s.send_json({"type": "prompt", "last": True, "voicePrompt": text})
         r = s.receive_json()
         self.assertEqual((r["type"], r["last"]), ("text", True))
         self.assertNotIn("interruptible", r, "Preserve the speech-only TwiML policy")
-        return r["token"]
+        return self.hear(r["token"])
 
     def key(self, s, x):
         for digit in x:
             s.send_json({"type": "dtmf", "digit": digit})
-        return s.receive_json()["token"]
+        return self.hear(s.receive_json()["token"])
 
     def quote_for_keypad(self, ws, setup):
         ws.send_json(setup)
@@ -106,7 +114,48 @@ class Session(unittest.TestCase):
         self.assertIn("$796.00", reply)
         self.assertIn("on your keypad", reply)
         self.assertNotIn("say approve", reply)
-        return self.poll()["calls"][0]["state"]["code"]
+        return self.last_challenge
+
+    def test_approval_private_on_desk_and_history(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            first = self.quote_for_keypad(ws, setup)
+            self.assertRegex(first, r"^[0-9]{2}$")
+            self.speak(ws, "make that eighteen boxes")
+            self.assertIn("$761.00", self.speak(ws, "accept the split"))
+            fresh = self.last_challenge
+            self.assertNotEqual(first, fresh)
+            current = self.poll()
+            self.assertTrue(current["calls"][0]["state"]["approval_pending"])
+            self.assertNotIn("code", current["calls"][0]["state"])
+            self.assertNotIn("To approve, press", str(current))
+            prompts = [e["agent"] for e in current["events"] if "Keypad prompt" in e["agent"]]
+            self.assertEqual(len(prompts), 2)
+            self.assertIn("$796.00", prompts[0])
+            self.assertIn("$761.00", prompts[1])
+            self.assertIn("placed", self.key(ws, fresh))
+            self.assertIn("on your keypad", self.speak(ws, "cancel"))
+            cancel = self.last_challenge
+            snapshot = self.poll()
+            self.assertNotIn("To approve, press", str(snapshot))
+            self.assertNotIn("code", snapshot["calls"][0]["state"])
+            self.assertTrue(snapshot["calls"][0]["state"]["approval_pending"])
+            self.assertIn("cancelled", self.key(ws, cancel))
+            self.assertFalse(self.poll()["calls"][0]["state"]["approval_pending"])
+            self.assertTrue(self.c.get("/api/integrity", headers=self.bearer).json()["intact"])
+
+    def test_unselected_call_also_hides_challenge(self):
+        setup = self.fixture()
+        with self.ws() as ws:
+            self.quote_for_keypad(ws, setup)
+            desk = self.app.state.desk
+            other = desk.start("Bench")
+            view = self.c.get("/api/data", params={"call": other}, headers=self.bearer).json()
+            self.assertEqual(view["chosen"], other)
+            states = {r["source"]:r["state"] for r in view["calls"]}
+            self.assertNotIn("code", states["Twilio"])
+            self.assertTrue(states["Twilio"]["approval_pending"])
+            self.assertIn("code", states["Bench"])
 
     def test_echo_of_approval_cannot_place_an_order(self):
         setup = self.fixture()
@@ -116,12 +165,12 @@ class Session(unittest.TestCase):
             # The last words of the old voice prompt, without the lead-in.
             reply = self.speak(ws, f"approve {code[0]} {code[1]}.")
             self.assertIn("keypad", reply)
-            self.assertFalse(self.poll()["calls"][0]["state"]["code"])
+            self.assertFalse(self.poll()["calls"][0]["state"]["approval_pending"])
             self.assertFalse(self.poll()["orders"])
             self.assertEqual(self.poll()["inventory"], stock)
             self.assertIn("$796.00", self.speak(ws, "review"))
             self.assertIn("doesn't match", self.key(ws, code))
-            fresh = self.poll()["calls"][0]["state"]["code"]
+            fresh = self.last_challenge
             self.assertIn("placed", self.key(ws, fresh))
             self.assertEqual(len(self.poll()["orders"]), 1)
 
@@ -132,14 +181,14 @@ class Session(unittest.TestCase):
             self.key(ws, code)
             stock = self.poll()["inventory"]
             self.assertIn("on your keypad", self.speak(ws, "cancel"))
-            old = self.poll()["calls"][0]["state"]["code"]
+            old = self.last_challenge
             self.assertIn("stays in place", self.speak(ws, "confirm code " + old))
             self.assertEqual(self.poll()["orders"][0]["status"], "Placed")
             self.assertEqual(self.poll()["inventory"], stock)
-            self.assertFalse(self.poll()["calls"][0]["state"]["code"])
+            self.assertFalse(self.poll()["calls"][0]["state"]["approval_pending"])
             self.speak(ws, "cancel")
             self.assertIn("on your keypad", self.speak(ws, "review"))
-            fresh = self.poll()["calls"][0]["state"]["code"]
+            fresh = self.last_challenge
             self.assertIn("doesn't match", self.key(ws, old))
             self.assertIn("cancelled", self.key(ws, fresh))
             self.assertEqual(self.poll()["orders"][0]["status"], "Cancelled")
@@ -166,12 +215,12 @@ class Session(unittest.TestCase):
             self.assertIn("still", self.key(s, "5932"))
             self.assertIn("200 liters", self.speak(s, "still"))
             self.assertIn("$796.00", self.speak(s, "yes"))
-            old = self.poll()["calls"][0]["state"]["code"]
+            old = self.last_challenge
             s.send_json({"type": "interrupt", "utteranceUntilInterrupt": "50 cases"})
             self.assertIn("180 liters", self.speak(s, "make that eighteen boxes"))
             self.assertIn("$761.00", self.speak(s, "yes"))
             self.assertIn("doesn't match", self.key(s, old))
-            code = self.poll()["calls"][0]["state"]["code"]
+            code = self.last_challenge
             self.assertIn("placed", self.key(s, code))
             self.assertIn("placed", self.speak(s, "order status"))
             self.assertEqual(len(self.poll()["orders"]), 1)
@@ -187,7 +236,7 @@ class Session(unittest.TestCase):
             self.key(ws, "5932")
             self.speak(ws, "still")
             self.speak(ws, "accept the split")
-            old = self.poll()["calls"][0]["state"]["code"]
+            old = self.last_challenge
             ws.send_json({"type": "dtmf", "digit": old[0]})
             self.assertIn("$761.00", self.speak(ws, "what if I changed the oil to eighteen boxes"))
             ws.send_json({"type": "dtmf", "digit": old[1]})
@@ -196,7 +245,7 @@ class Session(unittest.TestCase):
             self.assertIn("$796.00", self.speak(ws, "review"))
             self.assertIn("180 liters", self.speak(ws, "make it eighteen boxes"))
             self.assertIn("$761.00", self.speak(ws, "yes"))
-            new = self.poll()["calls"][0]["state"]["code"]
+            new = self.last_challenge
             self.assertIn("placed", self.key(ws, new))
             self.assertEqual(self.poll()["orders"][0]["body"]["total"], 76100)
 
@@ -217,7 +266,7 @@ class Session(unittest.TestCase):
             self.key(ws, "5932")
             self.speak(ws, "still")
             self.speak(ws, "yes")
-            code = self.poll()["calls"][0]["state"]["code"]
+            code = self.last_challenge
             ws.send_json(dict(type="dtmf", digit=code[0]))
             ws.send_json(dict(type="prompt", last=False, voicePrompt="wait"))
             ws.send_json(dict(type="dtmf", digit=code[1]))
@@ -232,14 +281,14 @@ class Session(unittest.TestCase):
             self.key(ws, self.cfg.pin)
             self.speak(ws, "still")
             self.speak(ws, "yes")
-            code = self.poll()["calls"][0]["state"]["code"]
+            code = self.last_challenge
             ws.send_json(dict(type="prompt", last=False, voicePrompt="wait, change"))
             for digit in code:
                 ws.send_json(dict(type="dtmf", digit=digit))
             self.assertIn("180 liters", self.speak(ws, "make that eighteen boxes"))
             self.assertFalse(self.poll()["orders"])
             self.assertIn("$761.00", self.speak(ws, "accept the split"))
-            fresh = self.poll()["calls"][0]["state"]["code"]
+            fresh = self.last_challenge
             self.assertNotEqual(fresh, code)
             self.assertIn("placed", self.key(ws, fresh))
 
@@ -251,7 +300,7 @@ class Session(unittest.TestCase):
             self.key(ws, self.cfg.pin)
             self.speak(ws, "still")
             self.speak(ws, "yes")
-            code = self.poll()["calls"][0]["state"]["code"]
+            code = self.last_challenge
             for state, last in [
                 ("start", False),
                 ("interim", False),
@@ -286,7 +335,7 @@ class Session(unittest.TestCase):
             self.key(ws, self.cfg.pin)
             self.speak(ws, "still")
             self.speak(ws, "yes")
-            code = self.poll()["calls"][0]["state"]["code"]
+            code = self.last_challenge
             ws.send_json(
                 dict(type="prompt", last=False, turnState="interim", voicePrompt="approve " + code)
             )
@@ -304,15 +353,15 @@ class Session(unittest.TestCase):
             self.key(ws, self.cfg.pin)
             self.speak(ws, "still")
             self.speak(ws, "yes")
-            self.key(ws, self.poll()["calls"][0]["state"]["code"])
+            self.key(ws, self.last_challenge)
             self.speak(ws, "cancel")
-            code = self.poll()["calls"][0]["state"]["code"]
+            code = self.last_challenge
             ws.send_json(dict(type="prompt", last=False, voicePrompt="no"))
             for digit in code:
                 ws.send_json(dict(type="dtmf", digit=digit))
             self.assertIn("stays in place", self.speak(ws, "no"))
             self.assertEqual(self.poll()["orders"][0]["status"], "Placed")
-            self.assertFalse(self.poll()["calls"][0]["state"]["code"])
+            self.assertFalse(self.poll()["calls"][0]["state"]["approval_pending"])
 
     def test_repair_two_misheard_quantities_before_approval(self):
         setup = self.fixture()
@@ -324,7 +373,7 @@ class Session(unittest.TestCase):
             wrong_quote = self.speak(ws, "accept the split")
             self.assertIn("six zero cases", wrong_quote)
             self.assertIn("eight zero standard boxes", wrong_quote)
-            old = self.poll()["calls"][0]["state"]["code"]
+            old = self.last_challenge
             fixed = self.speak(ws, "make that one six cases")
             self.assertIn("one six cases", fixed)
             self.assertIn("180 liters", self.speak(ws, "make that one eight boxes"))
@@ -333,7 +382,7 @@ class Session(unittest.TestCase):
             self.assertIn("$565.00", quote)
             self.assertIn("doesn't match", self.key(ws, old))
             self.assertFalse(self.poll()["orders"])
-            current = self.poll()["calls"][0]["state"]["code"]
+            current = self.last_challenge
             self.assertIn("placed", self.key(ws, current))
             receipt = self.poll()["orders"][0]["body"]
             self.assertEqual(receipt["total"], 56500)
@@ -357,16 +406,16 @@ class Session(unittest.TestCase):
             self.speak(ws, "yes")
             for q in questions:
                 self.assertIn("No order has been placed", self.speak(ws, q), q)
-                self.assertFalse(self.poll()["calls"][0]["state"]["code"])
+                self.assertFalse(self.poll()["calls"][0]["state"]["approval_pending"])
             self.assertFalse(self.poll()["orders"])
             self.speak(ws, "review")
-            self.key(ws, self.poll()["calls"][0]["state"]["code"])
+            self.key(ws, self.last_challenge)
             oid = self.poll()["orders"][0]["id"]
             for q in questions:
                 self.assertIn(oid, self.speak(ws, q), q)
             self.assertEqual(len(self.poll()["orders"]), 1)
             self.speak(ws, "cancel")
-            self.key(ws, self.poll()["calls"][0]["state"]["code"])
+            self.key(ws, self.last_challenge)
             for q in questions:
                 self.assertIn("cancelled", self.speak(ws, q), q)
 
@@ -378,7 +427,7 @@ class Session(unittest.TestCase):
             self.key(ws, "5932")
             self.speak(ws, "still")
             self.speak(ws, "yes")
-            code = self.poll()["calls"][0]["state"]["code"]
+            code = self.last_challenge
         with self.ws() as ws:
             ws.send_json(dict(setup, connectionType="reconnect", reconnectAttempt=1))
             self.assertIn("Back", ws.receive_json()["token"])
@@ -400,7 +449,7 @@ class Session(unittest.TestCase):
             self.key(ws, self.cfg.pin)
             self.speak(ws, "still")
             self.speak(ws, "accept the split")
-            code = self.poll()["calls"][0]["state"]["code"]
+            code = self.last_challenge
             self.assertTrue(code)
         return dict(setup, connectionType="reconnect", reconnectAttempt=1), code
 
@@ -419,7 +468,7 @@ class Session(unittest.TestCase):
             state = snapshot["calls"][0]["state"]
             self.assertEqual(state["cart"]["oil"], 18)
             self.assertEqual(state["phase"], "Substitute")
-            self.assertFalse(state["code"])
+            self.assertFalse(state["approval_pending"])
             self.assertFalse(snapshot["orders"])
             self.assertEqual(before["inventory"], snapshot["inventory"])
             self.assertIn("$761.00", self.speak(ws, "I accept the split"))
@@ -488,10 +537,10 @@ class Session(unittest.TestCase):
             self.key(ws, self.cfg.pin)
             self.speak(ws, "still")
             self.speak(ws, "yes")
-            old = self.poll()["calls"][0]["state"]["code"]
+            old = self.last_challenge
             self.assertTrue(old)
         after = self.poll()["calls"][0]["state"]
-        self.assertEqual(after["code"], "")
+        self.assertFalse(after["approval_pending"])
         self.assertEqual(after["phase"], "Paused")
         self.assertFalse(self.poll()["orders"])
 
@@ -503,7 +552,7 @@ class Session(unittest.TestCase):
             self.key(ws, self.cfg.pin)
             self.speak(ws, "still")
             self.speak(ws, "yes")
-            old = self.poll()["calls"][0]["state"]["code"]
+            old = self.last_challenge
             self.assertIn(
                 "$792.00", self.speak(ws, "my budget is seven hundred and ninety two dollars")
             )
@@ -511,7 +560,7 @@ class Session(unittest.TestCase):
             self.assertIn("$792.00", self.speak(ws, "accept the split"))
             self.assertIn("doesn't match", self.key(ws, old))
             self.assertFalse(self.poll()["orders"])
-            fresh = self.poll()["calls"][0]["state"]["code"]
+            fresh = self.last_challenge
             self.assertIn("placed", self.key(ws, fresh))
             self.assertEqual(self.poll()["orders"][0]["body"]["total"], 79200)
         with self.ws() as ws:

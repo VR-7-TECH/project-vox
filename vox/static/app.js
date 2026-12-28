@@ -205,7 +205,7 @@ function basket(s) {
           ? s.phase === "Cancelled"
             ? "Cancelled"
             : "Placed"
-          : s.code
+          : s.approval_pending || s.code
             ? "Quote " + s.revision
             : "Draft",
       ) +
@@ -381,7 +381,8 @@ function renderDesk() {
     "context",
     current
       ? (current.source === "Bench" ? "Local rehearsal" : "Twilio phone") +
-          " · Normalized buyer turns · PIN hidden"
+          " · Normalized buyer turns · PIN hidden" +
+        (current.source === "Twilio" ? " · Approval digits hidden" : "")
       : "Synthetic data · English · No external delivery",
   );
   let thread = "";

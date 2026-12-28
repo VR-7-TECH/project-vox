@@ -66,7 +66,7 @@ class PrivatePilot(unittest.TestCase):
             self.assertEqual(state["cart"], {"water": 50, "oil": 20, "rice": 100})
             self.assertFalse(snapshot["orders"])
             self.assertEqual(before, snapshot["inventory"])
-            self.assertIn("placed", t.key(ws, state["code"]))
+            self.assertIn("placed", t.key(ws, t.last_challenge))
             self.assertEqual(len(t.poll()["orders"]), 1)
 
     def test_still_choice_and_first_person_consent(self):
@@ -91,7 +91,7 @@ class PrivatePilot(unittest.TestCase):
                 snapshot = t.poll()
                 state = snapshot["calls"][0]["state"]
                 self.assertEqual(state["phase"], "Paused")
-                self.assertFalse(state["code"])
+                self.assertFalse(state["approval_pending"])
                 self.assertFalse(snapshot["orders"])
                 self.assertEqual(before, snapshot["inventory"])
 

@@ -43,6 +43,22 @@ class Input(BaseModel):
         return self
 
 
+def dashboard_snapshot(desk, call):
+    """Redact the operator copy only. Preserve the original event chain on disk."""
+    result = desk.snapshot(call)
+    for row in result["calls"]:
+        if row["source"] == "Twilio":
+            state = row["state"]
+            state["approval_pending"] = bool(state.pop("code", ""))
+            if row["id"] == result["chosen"]:
+                for event in result["events"]:
+                    # This includes superseded quotes and cancellation requests.
+                    before, marker, _ = event["agent"].partition("To approve, press ")
+                    if marker:
+                        event["agent"] = before + "Keypad prompt hidden."
+    return result
+
+
 def create(cfg: Settings):
     desk = Desk(Store(cfg.db), cfg.pin)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -154,7 +170,7 @@ def create(cfg: Settings):
         with desk.store.db(False) as db:
             issued = db.execute("SELECT count(*) FROM tickets").fetchone()[0]
         return dict(
-            **desk.snapshot(call),
+            **dashboard_snapshot(desk, call),
             live=list(active),
             mode="Twilio" if cfg.origin else "Bench",
             mic=cfg.mic,

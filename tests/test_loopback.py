@@ -5,6 +5,7 @@ The provider is a local test client. No external DNS, account or telephone line 
 
 import asyncio
 import json
+import re
 import secrets
 import shutil
 import socket
@@ -210,6 +211,11 @@ class Loopback(unittest.TestCase):
         async def desk():
             return (await client.get("/api/data", headers=operator)).raise_for_status().json()
 
+        def caller_digits(quote):
+            prompt = re.search(r"To approve, press ([0-9]) then ([0-9]) on your keypad", quote)
+            self.assertIsNotNone(prompt)
+            return "".join(prompt.groups())
+
         async def hear():
             response = json.loads(await asyncio.wait_for(ws.recv(), timeout=4))
             self.assertEqual(response["type"], "text")
@@ -259,8 +265,10 @@ class Loopback(unittest.TestCase):
             choice = "The still one, please." if cfg.pilot_from else "still water"
             consent = "I accept the split." if cfg.pilot_from else "accept the split"
             self.assertIn("200 liters", await say(choice, "Water choice"))
-            self.assertIn("$796.00", await say(consent, "First quote"))
-            old = (await desk())["calls"][0]["state"]["code"]
+            first_quote = await say(consent, "First quote")
+            self.assertIn("$796.00", first_quote)
+            old = caller_digits(first_quote)
+            self.assertNotIn("code", (await desk())["calls"][0]["state"])
             first = await capture("Original quote")
             await ws.send(json.dumps({"type": "interrupt"}))
             if repair:
@@ -282,14 +290,15 @@ class Loopback(unittest.TestCase):
                 )
                 self.assertFalse((await desk())["orders"])
                 self.assertIn("180 liters", await say("make that eighteen boxes"))
-            self.assertIn("$761.00", await say("accept the split", "New quote"))
+            final_quote = await say("accept the split", "New quote")
+            self.assertIn("$761.00", final_quote)
             mismatch = await press(old)
             self.assertIn("doesn't match", mismatch)
             trace["turns"].append(("Old approval tried", "", mismatch))
             blocked = await capture("Old approval rejected")
             self.assertFalse(blocked["orders"])
             self.assertEqual(first["stock"], blocked["stock"])
-            valid = (await desk())["calls"][0]["state"]["code"]
+            valid = caller_digits(final_quote)
             self.assertNotEqual(old, valid)
             placed = await press(valid)
             self.assertIn("placed", placed)

@@ -116,7 +116,7 @@ For speech use `requirements-voice.lock` instead of the base lock and start with
 
 ## Reproducing the tests
 
-The public release has 349 tests, including 2,400 price-floor cases and 2,400 budget cases inside two of those tests. Use requirements-voice.lock for all optional speech tests. The tests run against temporary synthetic databases. The optional encrypted loopback test needs the OpenSSL command-line tool and skips if that tool is absent. Vox recognized 35 of 42 questions in a new synthetic text set. The previous published version recognized 33 on those same questions. The 48 completed scripted transactions are local. See [evaluation](reports/EVALUATION.md) and [synthetic speech diagnostics](reports/ACOUSTIC.md) for limitations.
+The public release has 351 tests, including 2,400 price-floor cases and 2,400 budget cases inside two of those tests. Use requirements-voice.lock for all optional speech tests. The tests run against temporary synthetic databases. The optional encrypted loopback test needs the OpenSSL command-line tool and skips if that tool is absent. Vox recognized 35 of 42 questions in a new synthetic text set. The previous published version recognized 33 on those same questions. The 48 completed scripted transactions are local. See [evaluation](reports/EVALUATION.md) and [synthetic speech diagnostics](reports/ACOUSTIC.md) for limitations.
 
 The separate browser tests use Playwright and Chromium in a development environment. Use `python -m tools.browser_check` and `python -m tools.browser_demo`. Set VOX_BROWSER to an installed Chromium executable if needed. The optional `python -m tools.browser_voice` also uses FFmpeg with flite and the speech dependencies.
 
