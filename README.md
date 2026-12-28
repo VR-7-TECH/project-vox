@@ -14,6 +14,8 @@ With the sample 50 water cases and 100 kg of rice, the first offer is **$796**. 
 
 **Windows phone preparation** · Extract the ZIP and double-click **Check-Pilot.cmd** to check the laptop without an account or a tunnel. [Private test instructions](docs/PILOT.md) cover the separate, opt-in Windows launcher and its temporary address. For a temporary connection test with fictional data, open **Check-Connection.cmd** and type **CHECK**. This launcher can only test a synthetic order. It waits up to 75 seconds for HTTPS readiness and shows a short error code on failure. The check uses HTTPS, WebSockets and fictional keypad events. It cannot verify carrier audio or real Twilio credentials.
 
+**Start-Pilot.cmd** is the separate Windows phone launcher. It pauses before connecting. With permission it checks the selected number in US1 using authenticated read-only requests. Follow [the setup and removal instructions](docs/PILOT.md#start-the-private-pilot) to set and clear the temporary webhook yourself. Wait for the route check before dialing.
+
 For a private phone test, [pilot mode](docs/DEPLOY.md#private-first-call) restricts admissions to one designated caller ID, one call per database and a short time window. Caller ID is a filter. The buyer still needs the demo PIN and must approve the current quote.
 
 If the signed setup is retried, Vox returns the same ticket until the original deadline. A failed local session write rolls back the ticket claim. See [recovery limits](docs/SECURITY.md#phone-retries-and-reconnects).
@@ -116,7 +118,7 @@ For speech use `requirements-voice.lock` instead of the base lock and start with
 
 ## Reproducing the tests
 
-The public release has 351 tests, including 2,400 price-floor cases and 2,400 budget cases inside two of those tests. Use requirements-voice.lock for all optional speech tests. The tests run against temporary synthetic databases. The optional encrypted loopback test needs the OpenSSL command-line tool and skips if that tool is absent. Vox recognized 35 of 42 questions in a new synthetic text set. The previous published version recognized 33 on those same questions. The 48 completed scripted transactions are local. See [evaluation](reports/EVALUATION.md) and [synthetic speech diagnostics](reports/ACOUSTIC.md) for limitations.
+The public release has 367 tests, including 2,400 price-floor cases and 2,400 budget cases inside two of those tests. Use requirements-voice.lock for all optional speech tests. The tests run against temporary synthetic databases. The optional encrypted loopback test needs the OpenSSL command-line tool and skips if that tool is absent. Vox recognized 35 of 42 questions in a new synthetic text set. The previous published version recognized 33 on those same questions. The 48 completed scripted transactions are local. See [evaluation](reports/EVALUATION.md) and [synthetic speech diagnostics](reports/ACOUSTIC.md) for limitations.
 
 The separate browser tests use Playwright and Chromium in a development environment. Use `python -m tools.browser_check` and `python -m tools.browser_demo`. Set VOX_BROWSER to an installed Chromium executable if needed. The optional `python -m tools.browser_voice` also uses FFmpeg with flite and the speech dependencies.
 

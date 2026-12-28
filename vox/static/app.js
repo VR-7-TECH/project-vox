@@ -338,7 +338,27 @@ function msg(who, body, t, ai = false) {
     "</p></div></div>"
   );
 }
-function renderDesk() {
+function pilotStatus() {
+  const session = data.calls.find((c) => c.source === "Twilio");
+  const order = data.orders.find((o) => o.call === session?.id);
+  const result = order
+    ? order.status === "Cancelled" ? "Local order cancelled." : "Demo order saved locally."
+    : "No order saved.";
+  if ($("link").textContent === "Reconnecting")
+    return ["Status unavailable", "Do not redial. Check the pilot window on your computer.", "warn"];
+  if (data.pilot_closed)
+    return ["Test window closed", "Do not redial. Restore the original voice routing.", "warn"];
+  if (data.live.length)
+    return ["Relay connected", result + " Check Twilio Voice Logs separately.", "good"];
+  if (session)
+    return ["Relay disconnected", result + " Do not redial. Restore the original routing after hang-up.", "warn"];
+  if (data.call_slots.used)
+    return ["Call slot used", "No Relay session yet. Do not redial.", "warn"];
+  if (!data.call_slots.allowed)
+    return ["Calls paused", "This pilot is not accepting calls.", "warn"];
+  return ["Waiting for the approved caller", "Check incoming voice routing separately.", ""];
+}
+function renderDesk(pilot) {
   const s = current?.state;
   set("count", String(data.calls.length));
   set(
@@ -376,7 +396,7 @@ function renderDesk() {
       esc(buyer.last_dock) +
       '</p><div class="muted">Route A · 8–10 AM Central</div>',
   );
-  set("phase", s ? status(s.phase) : tag("Standby"));
+  set("phase", s ? status(s.phase) : tag(pilot ? "No session" : "Standby"));
   set(
     "context",
     current
@@ -406,7 +426,15 @@ function renderDesk() {
           );
     if (e.agent) thread += msg("Vox", e.agent, e.at, true);
   }
-  if (!s)
+  if (!s && pilot)
+    thread =
+      '<div class="intro"><h2>' + esc(pilot[0]) + "</h2>" +
+      (data.call_slots.used
+        ? "<p>Vox received the incoming request. The voice channel has not opened yet. The single call slot is spent even if setup fails.</p>"
+        : "<p>Vox has not accepted an incoming call yet. The connection check used practice data and discarded it.</p>") +
+      '<p class="script">This desk cannot confirm phone routing or permission to call. Check the private setup instructions and the incoming voice settings in Twilio.</p>' +
+      "<p>Check Twilio Voice Logs for the call. A quote alone does not save an order.</p></div>";
+  else if (!s)
     thread =
       '<div class="intro">' +
       tag("Training scenario", "good") +
@@ -598,19 +626,23 @@ function detail() {
 function render() {
   current = data.calls.find((x) => x.id === selected);
   $("heading").textContent = pages[page];
-  $("sub").textContent =
-    data.mode === "Bench"
-      ? (data.mic ? "Local rehearsal · Offline dictation · Synthetic stock" : "Local rehearsal · Typed turns with synthetic stock")
-      : (data.pilot_until ? "Private phone test · " : "Phone workspace · ") +
-        data.live.length +
-        " connected · Synthetic stock per call · " +
-        (data.pilot_closed
-          ? "Test window closed"
-          : data.call_slots.used >= data.call_slots.allowed
-          ? "New calls paused"
-          : data.pilot_until
-          ? "1 call available until " + new Date(data.pilot_until * 1000).toLocaleTimeString()
-          : (data.call_slots.allowed - data.call_slots.used) + " test calls left");
+  const pilot = data.pilot_until && pilotStatus();
+  if (pilot) {
+    const [state, detail, tone] = pilot;
+    const windowEnd = data.pilot_closed || $("link").textContent === "Reconnecting"
+      ? ""
+      : " · Until " + stamp(data.pilot_until);
+    $("sub").setAttribute("role", "status");
+    set("sub", "Private phone test" + esc(windowEnd) + " · " + tag(state, tone) + " " + esc(detail));
+  } else {
+    $("sub").textContent =
+      data.mode === "Bench"
+        ? (data.mic ? "Local rehearsal · Offline dictation · Synthetic stock" : "Local rehearsal · Typed turns with synthetic stock")
+        : "Phone workspace · " + data.live.length + " connected · Synthetic stock per call · " +
+          (data.call_slots.used >= data.call_slots.allowed
+            ? "New calls paused"
+            : (data.call_slots.allowed - data.call_slots.used) + " test calls left");
+  }
   $("start").hidden = data.mode !== "Bench";
   $("desk").hidden = page !== "desk";
   $("detail").hidden = page === "desk";
@@ -618,12 +650,18 @@ function render() {
     if (b.dataset.page === page) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   });
-  if (page === "desk") renderDesk();
+  if (page === "desk") renderDesk(pilot);
   else detail();
 }
 function offline(e) {
   $("link").textContent = "Reconnecting";
   $("link").className = "";
+  if (data?.pilot_until) {
+    data.live = [];
+    render();
+    notice("Pilot status is out of date. If the pilot stopped, restore the original voice routing now.");
+    return;
+  }
   notice(e.message + " Check the current order before resending.");
 }
 async function refresh() {
@@ -639,7 +677,7 @@ async function refresh() {
     locked(false);
     $("link").className = "ok";
     $("link").textContent =
-      data.mode === "Bench" ? "Local server" : "Server online";
+      data.mode === "Bench" ? "Local server" : data.pilot_until ? "Desk online" : "Server online";
     render();
   } catch (e) {
     offline(e);

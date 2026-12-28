@@ -30,6 +30,33 @@ class Laptop(unittest.TestCase):
         self.child = Mock()
         self.child.poll.return_value = None
 
+    def test_local_status_never_invents_a_pilot(self):
+        self.assertIn("unknown", pilot.local_result(self.path))
+        self.assertFalse(self.path.exists())
+        self.path.write_bytes(b"private invalid database")
+        self.assertIn("unknown", pilot.local_result(self.path))
+        self.assertEqual(self.path.read_bytes(), b"private invalid database")
+
+    def test_local_status_excludes_desk_orders_and_counts_cancellations_separately(self):
+        store = pilot.Store(self.path)
+        with store.db() as db:
+            db.execute("INSERT INTO tickets VALUES('private','hidden',1,1)")
+            db.execute("INSERT INTO calls VALUES('private','Twilio','private',1,1,'{}')")
+            db.execute("INSERT INTO calls VALUES('other','Desk','desk',1,1,'{}')")
+            db.execute("INSERT INTO orders VALUES('draft','other',1,'{}','Placed')")
+        before = pilot.local_result(self.path)
+        self.assertIn("Admissions 1 | Relay sessions 1 | Placed orders 0", before)
+        with store.db() as db:
+            db.execute("INSERT INTO orders VALUES('sensitive','private',1,'{}','Placed')")
+        placed = pilot.local_result(self.path)
+        self.assertIn("Placed orders 1 | Cancelled orders 0", placed)
+        self.assertIn("Carrier unverified", placed)
+        for field in ("private", "sensitive", "hidden", str(self.path)):
+            self.assertNotIn(field, placed)
+        with store.db() as db:
+            db.execute("UPDATE orders SET status='Cancelled' WHERE call='private'")
+        self.assertIn("Placed orders 0 | Cancelled orders 1", pilot.local_result(self.path))
+
     def test_pilot_has_its_own_random_operator_and_non_default_pin(self):
         other = pilot.pilot_settings(self.path, self.url, *self.values)
         self.assertNotEqual(other.operator, self.cfg.operator)

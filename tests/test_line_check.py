@@ -81,7 +81,7 @@ class LineCheck(unittest.TestCase):
         self.enterContext(patch.object(line_check, "connect", upgrade))
         self.enterContext(patch.object(pilot, "probe", check))
 
-    def run_command(self, choice="CHECK", break_ws=False):
+    def run_command(self, choice="CHECK", break_ws=False, phone_only=False):
         @contextlib.contextmanager
         def local(port):
             self.local_route("127.0.0.1:" + str(port), break_ws=break_ws)
@@ -91,7 +91,28 @@ class LineCheck(unittest.TestCase):
             patch.object(pilot, "quick_tunnel", local),
             patch("builtins.input", return_value=choice),
         ):
-            pilot.main()
+            pilot.main(phone_only=phone_only)
+
+    def test_phone_launcher_runs_real_local_preflight_then_checks_number(self):
+        sid = "PN" + "e" * 32
+        self.hidden.side_effect = ["AC" + "a" * 32, "+12025550121", "+12025550127", "z" * 32]
+        with (patch.object(pilot, "blank_number", return_value=sid) as lookup,
+              patch.object(pilot, "PilotServer") as listener):
+            server = listener.return_value
+            server.ready = True
+            self.run_command("PILOT", phone_only=True)
+            self.assertEqual(self.hidden.call_count, 4)
+            lookup.assert_called_once_with(listener.call_args.args[0])
+            self.assertEqual(server.number_sid, sid)
+            server.run.assert_called_once()
+        self.assertEqual(len(self.synthetic_databases), 1)
+        self.assertFalse(self.synthetic_databases[0].exists())
+        self.assertTrue(self.slot.exists())
+        printed = str(self.output.call_args_list)
+        for marker in ("STEP 1", "SYNTHETIC ONLY", "STEP 2", "Admissions 0", "Carrier unverified"):
+            self.assertIn(marker, printed)
+        for sensitive in ("$761", "$796", ORIGIN, "z" * 32, sid, "+12025550121", "+12025550127"):
+            self.assertNotIn(sensitive, printed)
 
     def test_check_never_uses_account_or_desk(self):
         self.run_command()
@@ -102,7 +123,22 @@ class LineCheck(unittest.TestCase):
         self.assertFalse(self.synthetic_databases[0].exists())
         printed = str(self.output.call_args_list)
         self.assertNotIn(ORIGIN, printed)
-        self.assertIn("CONNECTION CHECK PASSED", printed)
+        self.assertIn("CONNECTION CHECK PASSED | SYNTHETIC ONLY | No phone call.", printed)
+        self.assertIn("Result: PRACTICE ONLY", printed)
+        self.assertNotIn("LOCAL PILOT", printed)
+
+    def test_shutdown_after_interrupt_reports_only_local_counts(self):
+        server = Mock(ready=True)
+        server.run.side_effect = KeyboardInterrupt
+        with patch.object(pilot, "PilotServer", return_value=server), \
+             self.assertRaises(KeyboardInterrupt):
+            self.hidden.side_effect = ["AC"+"a"*32, "+12025550121", "+12025550127", "z"*32]
+            self.run_command("PILOT")
+        printed = str(self.output.call_args_list)
+        self.assertIn("Result: LOCAL PILOT | Admissions 0 | Relay sessions 0", printed)
+        self.assertNotIn("Result: PRACTICE ONLY", printed)
+        self.assertNotIn("z"*32, printed)
+        self.assertNotIn(ORIGIN, printed)
 
     def test_broken_websocket_blocks_credential_entry(self):
         with self.assertRaisesRegex(ValueError, "Leave Twilio disconnected") as error:

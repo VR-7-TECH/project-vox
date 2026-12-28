@@ -17,7 +17,7 @@ if not exist ".venv\Scripts\python.exe" (
   py -3.12 -m venv .venv
   if errorlevel 1 goto pythonerror
 )
-".venv\Scripts\python.exe" -m pip install --disable-pip-version-check --only-binary=:all: -r "%REQ%"
+".venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check --only-binary=:all: -r "%REQ%"
 if errorlevel 1 goto error
 if /i "%~1"=="connection" (
   ".venv\Scripts\python.exe" -m tools.private_pilot --check-only
@@ -33,7 +33,7 @@ if /i "%~1"=="check" (
   exit /b 0
 )
 if /i "%~1"=="pilot" (
-  ".venv\Scripts\python.exe" -m tools.private_pilot
+  ".venv\Scripts\python.exe" -m tools.private_pilot --phone
   if errorlevel 1 goto error
   pause
   exit /b 0

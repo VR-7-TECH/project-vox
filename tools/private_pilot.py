@@ -11,6 +11,7 @@ import tempfile
 import time
 import warnings
 import webbrowser
+from contextlib import closing
 from pathlib import Path
 
 import httpx
@@ -27,6 +28,7 @@ from tools.connection import (
     wait_edge,
 )
 from tools.line_check import check_order
+from tools.phone_route import blank_number, watch_route
 from tools.quick_tunnel import ORIGIN, prepare_client, quick_tunnel
 from vox.config import Settings
 from vox.server import create
@@ -161,6 +163,7 @@ class PilotServer(uvicorn.Server):
         self.marker = secrets.token_hex(16)
         self.tunnel = tunnel
         self.ready = False
+        self.number_sid = None
         self.settings = cfg
         self.desk_port = desk
         super().__init__(
@@ -215,6 +218,11 @@ class PilotServer(uvicorn.Server):
             self.should_exit = True
             return
         self.ready = True
+        if self.number_sid:
+            print("STEP 3 | Link the phone in Twilio. Wait for ROUTE VERIFIED before dialing.")
+            print("On the dedicated US1 line, use the primary voice webhook only. Keep HTTP POST.")
+        else:
+            print("PILOT READY | Waiting for the approved caller. No call confirmed yet.")
         print("HTTP checks passed. Check the browser for Private phone test.")
         print("Keep this screen private. Synthetic buyer PIN:", cfg.pin)
         print("After approval, use POST with this temporary voice webhook:", cfg.origin + "/voice")
@@ -222,6 +230,10 @@ class PilotServer(uvicorn.Server):
             "Restore Twilio's previous routing BEFORE closing the tunnel. Then press Ctrl+C here.",
             flush=True,
         )
+
+        if self.number_sid:
+            print("Waiting for Twilio routing. No phone call yet. Rechecking every 12 seconds.", flush=True)
+            await watch_route(self, probe)
 
     async def on_tick(self, counter):
         if self.tunnel.poll() is not None:
@@ -290,8 +302,8 @@ async def preflight(voice, origin, child):
         finally:
             server.should_exit = True
             await task
-    print("[3/3] CONNECTION CHECK PASSED. Synthetic order corrected from $796 to $761.")
-    print("Old code rejected. One temporary order verified and discarded. No phone call.")
+    print("[3/3] CONNECTION CHECK PASSED | SYNTHETIC ONLY | No phone call.")
+    print("Sample data discarded. This step did not use the telephone network.")
 
 
 def run_preflight(voice, origin, child):
@@ -306,7 +318,9 @@ def check_connection():
     with reserve() as voice:
         with quick_tunnel(voice.getsockname()[1]) as (origin, child):
             run_preflight(voice, origin, child)
+    print("Practice order: $796 to $761. Old code rejected. Practice data discarded.")
     print("Temporary connection closed.")
+    print("Result: PRACTICE ONLY | No phone call tested. No pilot order saved.")
 
 
 def check_only():
@@ -325,14 +339,44 @@ def check_only():
         raise ValueError("VOX-CLIENT  Check the Cloudflare installation and connection.") from None
 
 
-def main():
+def local_result(path):
+    """Only summarize the pilot file. Never create, seed or retry a missing database."""
+    try:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+            db.execute("PRAGMA trusted_schema=OFF")
+            db.execute("PRAGMA query_only=ON")
+            admitted, sessions, placed, cancelled = db.execute("""
+                SELECT (SELECT count(*) FROM tickets), count(c.id),
+                       count(CASE WHEN o.status='Placed' THEN 1 END),
+                       count(CASE WHEN o.status='Cancelled' THEN 1 END)
+                FROM calls c LEFT JOIN orders o ON o.call=c.id
+                WHERE c.source='Twilio'
+            """).fetchone()
+    except (sqlite3.Error, OSError, ValueError):
+        return "Result: LOCAL PILOT | Records unavailable. Order status unknown."
+    return (f"Result: LOCAL PILOT | Admissions {admitted} | Relay sessions {sessions} | "
+            f"Placed orders {placed} | Cancelled orders {cancelled} | Carrier unverified")
+
+
+def main(phone_only=False):
     if not all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr)):
         raise ValueError("Use a private interactive terminal. Redirected input is disabled.")
     print("Cloudflare terms: https://www.cloudflare.com/website-terms/")
-    print("CHECK tests a temporary Cloudflare connection with fictional data. No account needed.")
+    if not phone_only:
+        print("CHECK tests a temporary Cloudflare connection with fictional data. No account needed.")
     print("PILOT also prepares one inbound call. Twilio usage can be billable.")
     print("Cloudflare proxies the connection. This launcher never edits Twilio or places calls.")
-    choice = input("Read docs/PILOT.md. Type CHECK or PILOT, or press Enter to stop: ")
+    if phone_only:
+        print("STEP 1 | Phone setup. Do not dial now. Keep this screen private.")
+        print("After the connection test, use four hidden inputs on this PC.")
+        print("Vox reads only this number's US1 routing from Twilio using your account credential.")
+        print("Check the active region in Console. Only continue for US1 and an unused line.")
+        choice = input("With approval, type PILOT and press Enter. Press Enter alone to stop: ").strip().upper()
+        if choice != "PILOT":
+            print("Stopped before phone setup. No call was made.")
+            return
+    else:
+        choice = input("Read docs/PILOT.md. Type CHECK or PILOT, or press Enter to stop: ")
     if choice not in {"CHECK", "PILOT"}:
         return
     prepare_client()
@@ -346,17 +390,30 @@ def main():
         with quick_tunnel(port) as (origin, child):
             run_preflight(voice, origin, child)
             print("One caller, one admission, 20 minutes, 4 minutes per call. Keep inputs private.")
-            account = read_secret("Account SID")
-            number = read_secret("Twilio destination number with + and country code")
-            caller = read_secret("Your test phone number with + and country code")
-            token = read_secret("Primary Twilio Auth Token")
+            print("STEP 2 | Console Home. No text appears as you enter each value. Press Enter after each.")
+            print("Keep all four entries private. Never paste them into chat.")
+            account = read_secret("1/4 Twilio Account SID from Home").strip()
+            number = read_secret("2/4 Twilio number you will call, + and country code, digits only").strip()
+            caller = read_secret("3/4 Your own phone you will call FROM, + and country code, digits only").strip()
+            token = read_secret("4/4 Primary Auth Token from API keys & auth tokens").strip()
             if child.poll() is not None:
                 raise ValueError("Connection closed. Leave Twilio disconnected.")
             cfg = pilot_settings(DB, origin, account, token, number, caller)
             unused(DB)
+            number_sid = None
+            if phone_only:
+                print("Checking the selected US1 phone number in Twilio. Read only. Do not dial.")
+                number_sid = blank_number(cfg)
             print("Checking the public URL using unsigned HTTP requests only...")
             server = PilotServer(cfg, port, desk.getsockname()[1], child)
-            server.run(sockets=[voice, desk])
+            server.number_sid = number_sid
+            try:
+                server.run(sockets=[voice, desk])
+            finally:
+                if server.ready:
+                    print("Keep runtime/private-pilot.db in the original Vox folder.")
+                    print("Share only the Result line. Check Twilio Voice Logs separately.")
+                    print(local_result(DB), flush=True)
             if not server.ready:
                 raise ValueError("Launch stopped before the private desk was ready.")
 
@@ -366,8 +423,10 @@ if __name__ == "__main__":
     try:
         if only:
             check_only()
+        elif sys.argv[1:] in ([], ["--phone"]):
+            main(phone_only=sys.argv[1:] == ["--phone"])
         else:
-            main()
+            raise ValueError("Unknown launcher option. Stopped.")
     except (KeyboardInterrupt, EOFError):
         print("Stopped.")
     except ValueError as e:
