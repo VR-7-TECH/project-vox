@@ -2,6 +2,16 @@
 
 If you received **Vox-Phone-Setup.zip**, right-click it in Downloads and select **Extract All → Extract**. Open the extracted folder. Double-click **Start-Phone**. The script runs the local tests before it pauses at **STEP 1**. All other scripts mentioned below are inside **app**. Keep the extracted folder and any previous Vox installation separate. Never start another copy to bypass a used admission.
 
+## Resume in the Windows form
+
+Use this option if you stopped at the hidden inputs, already passed the temporary connection check, and have an unused **Vox-Phone-Setup** folder. Keep the original folder and close earlier launchers. If you already dialed, check the call log and your original records before doing anything else. Never retry a call on the same approval.
+
+1. Extract **Vox-Window.zip** beside the original folder in Downloads. Double-click **Open-Vox.cmd**. The startup window installs the pinned dependencies if needed. There is nothing to type there. Windows opens a form. If prompted, select the original **Start-Phone.cmd**. Vox uses that location to check the saved database without running the old launcher. A missing or used database blocks setup.
+2. Enter the dedicated Twilio number first and your own mobile second. Both are visible. US numbers can be ten digits. Press **Continue**. Paste the Account SID and primary Auth Token from Twilio into the two masked fields. Check their character counts. Keep the form, clipboard, URLs and demo PIN private.
+3. Read [the phone test precautions](#before-a-phone-test) and [Cloudflare terms](https://www.cloudflare.com/website-terms/). **Prepare Vox** starts the synthetic tunnel check and the private session. It uses the existing Cloudflare installation. Vox checks the dedicated US1 line with read-only requests. Only continue if you have approval for the temporary routing and one billable inbound call.
+4. The private desk opens in your browser. Return to the Vox window. **Open number settings** opens Twilio. **Copy webhook** copies only the temporary voice address. Follow [steps 4–7 below](#start-the-private-pilot) in Console. Wait for **ROUTE VERIFIED** in the form before dialing. Use **Show demo PIN** only while private. Never redial. Remove the temporary primary URL immediately after the attempt and verify it is blank in US1, even if the window closes or an error appears.
+5. After hangup and cleanup, use **Stop** in the form to see the local result. Confirm the call separately in Twilio. The original folder keeps the local record.
+
 ## Start with the free check
 
 1. Download the source ZIP from [GitHub](https://github.com/VR-7-TECH/project-vox) using **Code → Download ZIP**. If you already have the latest ZIP, use that one. In File Explorer right-click the ZIP, choose **Extract All** and open the folder containing **run.py**.

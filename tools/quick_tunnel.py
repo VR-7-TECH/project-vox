@@ -162,6 +162,7 @@ def quick_tunnel(port):
             [str(exe), "tunnel", "--url", f"http://127.0.0.1:{port}"],
             cwd=str(exe.parent),
             env={key: os.environ[key] for key in keys if key in os.environ},
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             shell=False,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,

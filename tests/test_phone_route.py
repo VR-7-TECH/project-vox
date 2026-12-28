@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import httpx
 
@@ -135,6 +135,59 @@ class RouteTest(unittest.TestCase):
         text=self.monitor(["matched","blank"],used=True)
         self.assertIn("ADMISSION RECORDED",text)
         self.assertNotIn("ROUTE VERIFIED",text)
+
+    def test_window_gets_link_then_verified_used_and_cleared(self):
+        server = pilot.PilotServer(self.cfg, 12345, 12346, self.server.tunnel)
+        server.number_sid = self.sid
+        server.notify = Mock()
+        states = ["blank", "matched", "matched", "blank"]
+        trace = io.StringIO()
+        with (patch.object(pilot, "probe", return_value=True) as probe,
+              patch.object(pilot.webbrowser, "open_new_tab", return_value=True) as browser,
+              patch.object(route, "read_route", side_effect=[(s, self.sid) for s in states]),
+              patch.object(route, "used_slot", side_effect=[False, True]),
+              patch.object(route.asyncio, "sleep"), redirect_stdout(trace)):
+            asyncio.run(server.show_when_ready())
+        browser.assert_called_once_with("http://127.0.0.1:12346/#key=" + self.cfg.operator)
+        self.assertEqual(probe.call_args_list, [call(self.cfg.origin, server.marker)] * 2)
+        settings_url = (f"https://1console.twilio.com/account/{self.cfg.account}/us1/senders-hub/"
+                        f"phone-numbers/{self.sid}/configure/voice?tab=emergency-calling-configuration")
+        self.assertEqual(server.notify.call_args_list, [
+            call("link", (self.cfg.origin + "/voice", self.cfg.pin, self.cfg.pilot_until, settings_url)),
+            call("verified", None), call("used", None), call("cleared", None),
+        ])
+        for private in (self.cfg.origin, self.cfg.token, self.cfg.operator, self.cfg.pin,
+                        self.cfg.account, self.cfg.number, self.cfg.pilot_from, self.sid):
+            self.assertNotIn(private, trace.getvalue())
+
+    def test_window_cannot_rearm_after_used_even_if_later_read_is_empty(self):
+        self.server.notify = Mock()
+        states = ["matched", "matched", "matched", "blank"]
+        with (patch.object(route, "read_route", side_effect=[(s, self.sid) for s in states]),
+              patch.object(route, "used_slot", side_effect=[True, True, False]),
+              patch.object(route.asyncio, "sleep"), patch("builtins.print")):
+            asyncio.run(route.watch_route(self.server, Mock(return_value=True)))
+        self.assertEqual(self.server.notify.call_args_list, [call("used", None), call("cleared", None)])
+
+    def test_window_revokes_verified_state_on_conflict(self):
+        self.server.notify = Mock()
+        self.monitor(["matched", "conflict"])
+        self.assertEqual(self.server.notify.call_args_list, [call("verified", None), call("unsafe", None)])
+
+    def test_window_never_sends_link_if_identifier_invalid_or_tunnel_stopped(self):
+        for sid, exit_code in [("PN-invalid", None), (self.sid, 1)]:
+            with self.subTest(sid=sid, exit_code=exit_code):
+                self.server.tunnel.poll.return_value = exit_code
+                server = pilot.PilotServer(self.cfg, 12345, 12346, self.server.tunnel)
+                server.number_sid = sid
+                server.notify = Mock()
+                with (patch.object(pilot, "probe", return_value=True),
+                      patch.object(pilot.webbrowser, "open_new_tab", return_value=True),
+                      patch.object(pilot, "watch_route") as watch):
+                    asyncio.run(server.show_when_ready())
+                server.notify.assert_called_once_with("unsafe", None)
+                self.assertTrue(server.should_exit)
+                watch.assert_not_awaited()
 
     def test_ambiguous_or_dead_endpoint_never_invites_dial(self):
         self.assertNotIn("ROUTE VERIFIED",self.monitor(["conflict"]))

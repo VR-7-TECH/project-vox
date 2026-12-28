@@ -93,15 +93,23 @@ async def watch_route(server, probe):
     cfg = server.settings
     seen_match = False
     seen_slot = False
+    def signal(kind):
+        notify = getattr(server, "notify", None)
+        if notify is not None:
+            notify(kind, None)
     try:
         while not server.should_exit and server.tunnel.poll() is None:
             if cfg.pilot_until - time.time() <= 0:
                 return
             state, sid = await asyncio.to_thread(read_route, cfg, server.number_sid)
+            if server.should_exit or server.tunnel.poll() is not None:
+                return
             if state not in ("blank", "matched") or sid != server.number_sid:
+                signal("unsafe")
                 print("VOX-ROUTE | Cannot verify the route. Do not dial. Remove any temporary Vox URL in Console.", flush=True)
                 return
             if state == "blank" and seen_match:
+                signal("cleared")
                 print("ROUTE CLEARED | US1 webhook is blank. Do not redial. After hangup press Ctrl+C.", flush=True)
                 return
             if state == "matched":
@@ -112,15 +120,20 @@ async def watch_route(server, probe):
                 if server.should_exit or server.tunnel.poll() is not None:
                     return
                 if used and not seen_slot:
+                    signal("used")
                     print("ADMISSION RECORDED | Do not redial. After hangup clear the primary webhook and save.", flush=True)
                     seen_slot = True
-                elif not seen_match and not used:
+                elif not used and not seen_slot:
                     if cfg.pilot_until - time.time() < 300:
+                        signal("unsafe")
                         print("Too little time left. Clear the temporary route now. Do not dial.", flush=True)
                         return
-                    print("ROUTE VERIFIED | US1 points to this Vox session. No call confirmed yet.", flush=True)
-                    print("Only with approval, dial once now from your designated phone. Never redial.", flush=True)
+                    signal("verified")
+                    if not seen_match:
+                        print("ROUTE VERIFIED | US1 points to this Vox session. No call confirmed yet.", flush=True)
+                        print("Only with approval, dial once now from your designated phone. Never redial.", flush=True)
                 seen_match = True
             await asyncio.sleep(12)
     except Exception:
+        signal("unsafe")
         print("VOX-ROUTE | Unable to verify readiness. Do not dial. Remove any temporary Vox URL in Console.", flush=True)

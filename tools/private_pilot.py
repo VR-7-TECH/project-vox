@@ -164,6 +164,7 @@ class PilotServer(uvicorn.Server):
         self.tunnel = tunnel
         self.ready = False
         self.number_sid = None
+        self.notify = None
         self.settings = cfg
         self.desk_port = desk
         super().__init__(
@@ -218,6 +219,20 @@ class PilotServer(uvicorn.Server):
             self.should_exit = True
             return
         self.ready = True
+        if self.notify is not None:
+            if (not re.fullmatch(r"PN[0-9a-fA-F]{32}", self.number_sid or "")
+                    or not ORIGIN.fullmatch(cfg.origin) or self.tunnel.poll() is not None
+                    or self.should_exit or cfg.pilot_until - time.time() < 300):
+                self.notify("unsafe", None)
+                self.should_exit = True
+                return
+            settings_url = (
+                f"https://1console.twilio.com/account/{cfg.account}/us1/senders-hub/"
+                f"phone-numbers/{self.number_sid}/configure/voice?tab=emergency-calling-configuration"
+            )
+            self.notify("link", (cfg.origin + "/voice", cfg.pin, cfg.pilot_until, settings_url))
+            await watch_route(self, probe)
+            return
         if self.number_sid:
             print("STEP 3 | Link the phone in Twilio. Wait for ROUTE VERIFIED before dialing.")
             print("On the dedicated US1 line, use the primary voice webhook only. Keep HTTP POST.")
