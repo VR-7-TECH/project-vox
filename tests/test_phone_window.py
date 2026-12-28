@@ -94,14 +94,21 @@ class WindowsForm(unittest.TestCase):
         second.delete(0, "end")
         second.insert(0, "2025550122")
         self.ui.account()
+        # Windows drops keyboard events aimed at unmapped widgets. Exercise both
+        # ways of pasting with the actual form on screen and a fake clipboard.
+        self.root.deiconify()
+        self.root.update()
         first, second = self.boxes()
+        self.assertTrue(first.winfo_ismapped() and second.winfo_ismapped())
         self.assertEqual([box.cget("show") for box in (first, second)], ["*", "*"])
         with patch.object(self.root, "clipboard_get", return_value="AC" + "c"*32), patch.object(self.root, "clipboard_clear") as clear:
             first.event_generate("<<Paste>>")
             self.assertEqual(len(first.get()), 34)
             clear.assert_called_once()
         with patch.object(self.root, "clipboard_get", side_effect=["x"*32, "other"]), patch.object(self.root, "clipboard_clear") as clear:
-            second.event_generate("<<Paste>>")
+            button = next(b for b in second.master.winfo_children()
+                          if isinstance(b, tk.Button) and b.cget("text") == "Paste")
+            button.invoke()
             self.assertEqual(len(second.get()), 32)
             clear.assert_not_called()
         entries = list(self.ui.fields)
