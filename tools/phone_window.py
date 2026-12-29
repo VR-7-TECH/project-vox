@@ -30,6 +30,15 @@ WHITE = "#ffffff"
 PAPER = "#eef3fa"
 CLEANUP = "Remove only the temporary primary voice URL in US1. Save and reopen to check it is blank."
 DB = Path("app/runtime/private-pilot.db")
+CALL_GUIDE = (
+    "1. Say “I need 50 cases of bottled water, 20 boxes of cooking oil and 100 kilograms of rice "
+    "delivered tomorrow morning. Use the same delivery address as my previous order.”\n\n"
+    "2. When asked, select Show demo PIN and enter those digits on your phone. "
+    "Say “Still water” and “I accept the split” when prompted.\n\n"
+    "3. At $796, say “Wait, make that eighteen boxes of oil instead, keep everything else the same.” "
+    "Accept the revised split.\n\n"
+    "4. Approve only $761 using the new two-digit code on your keypad. Hang up, then select End test."
+)
 
 
 def find_setup(window_root, downloads):
@@ -343,10 +352,7 @@ class Window:
             self.verified, self.dial_until = value
             self.state = "verified"
             self.connect_button.configure(text="Connected", state="disabled")
-            self.instructions.configure(text="Use Show demo PIN when prompted. On your phone, say “I need 50 cases of bottled water, "
-                                        "20 boxes of cooking oil and 100 kilograms of rice for tomorrow morning. Use the same address.” "
-                                        "Choose still water. Accept the split. At $796, change the oil to 18 boxes. "
-                                        "Approve only the revised $761 total using its latest keypad code.")
+            self.instructions.configure(text=CALL_GUIDE)
             self.refresh()
         elif kind == "used" and self.state in ("connecting", "verified"):
             self.state = "used"
@@ -355,9 +361,7 @@ class Window:
             self.connect_button.configure(state="disabled", text="Connected")
             self.pin_button.configure(state="normal")
             self.stop_button.configure(text="End test")
-            self.instructions.configure(text="Use Show demo PIN if prompted. Ask for still water and accept the split. "
-                                        "Before approving $796, say “Wait, change the oil to 18 boxes, keep everything else the same.” "
-                                        "Accept the revised split. Check $761 and use only its new approval code. Hang up, then select End test.")
+            self.instructions.configure(text=CALL_GUIDE)
         elif kind in ("unsafe", "restoring", "restored", "check_twilio"):
             self.state = kind
             if kind in ("restoring", "restored", "check_twilio"):

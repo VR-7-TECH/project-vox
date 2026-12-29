@@ -149,9 +149,13 @@ class WindowsForm(unittest.TestCase):
         self.assertNotIn("1234", window.pin_button["text"])
         self.assertNotIn("ROUTE VERIFIED", window.status["text"])
         window.event("verified", checked)
+        guide = window.instructions["text"]
         window.event("used", None)
         window.event("verified", checked)
         self.assertEqual(window.state, "used")
+        self.assertEqual(window.instructions["text"], guide)
+        for cue in ("50 cases", "20 boxes", "100 kilograms", "eighteen", "$761", "End test"):
+            self.assertIn(cue, guide)
         window.close()
         window.worker.stop.assert_called_once()
         window.event("restoring", None)
