@@ -111,6 +111,21 @@ class WindowSessionTest(unittest.TestCase):
         self.assertEqual(self.events[-1], ("finished", ""))
         self.assert_closed()
 
+    def test_preflight_reports_only_a_safe_code(self):
+        Store(self.path)
+        self.preflight.side_effect = window.pilot.CheckIssue("DNS")
+        self.session.run(*self.values)
+        self.assertTrue(self.events[-2][1].startswith("VOX-DNS "))
+        self.lookup.assert_not_called()
+        self.assert_closed()
+
+    def test_failed_private_path_retains_safe_reason(self):
+        Store(self.path)
+        self.server.check_failure = "MARKER"
+        self.session.run(*self.values)
+        self.assertTrue(self.events[-2][1].startswith("VOX-MARKER "))
+        self.assert_closed()
+
     def test_bad_route_never_echoes_exception_or_launches(self):
         Store(self.path)
         self.lookup.side_effect = ValueError(str(self.values))

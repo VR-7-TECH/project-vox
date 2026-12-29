@@ -124,7 +124,11 @@ class Session:
             return
         self._failure = "The connection test failed. Keep Twilio disconnected and check the network."
         self.send("progress", "Testing a fictional order. Allow up to two minutes. Do not dial.")
-        pilot.run_preflight(voice, origin, child)
+        try:
+            pilot.run_preflight(voice, origin, child)
+        except pilot.CheckIssue as exc:
+            self._failure = str(pilot.CheckIssue(exc.code))
+            raise
         if self._stopped.is_set():
             return
         if child.poll() is not None:
@@ -167,6 +171,8 @@ class Session:
                 raise RuntimeError
             if not server.ready:
                 self._failure = _CHECK
+                if isinstance(server.check_failure, str):
+                    self._failure = str(pilot.CheckIssue(server.check_failure))
                 raise RuntimeError
         finally:
             if self.connector.requested.is_set() and self._failure != _TUNNEL:

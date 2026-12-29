@@ -89,7 +89,7 @@ def can_dial(state, deadline, verified, now, tick):
 class Window:
     def __init__(self, root, path=None):
         self.root = root
-        root.title("Project Vox   |   One-call setup")
+        root.title("Project Vox   |   Phone check 2")
         root.configure(bg=WHITE)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.report_callback_exception = self.fail_closed
@@ -390,7 +390,9 @@ class Window:
             self.state = "finished"
             title = {"none":"Setup stopped", "restored":"Twilio disconnected"}.get(self.cleanup, "Check Twilio now")
             self.page("SESSION CLOSED", title)
-            self.label("Do not dial again. " + self.error, RED, 10, True)
+            self.label("Do not dial. " + self.error, RED, 10, True)
+            if self.cleanup == "none" and self.error.startswith("VOX-"):
+                self.label("Share only the VOX- code if you need help. Keep your account details private.", top=5)
             if needs_cleanup:
                 self.label("Automatic cleanup could not be confirmed. " + CLEANUP, INK, 11, True, 10)
             elif self.cleanup == "restored":

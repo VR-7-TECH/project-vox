@@ -11,7 +11,7 @@ import tempfile
 import time
 import warnings
 import webbrowser
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path
 
 import httpx
@@ -166,6 +166,8 @@ class PilotServer(uvicorn.Server):
         self.number_sid = None
         self.notify = None
         self.connector = None
+        self.check_failure = None
+        self.voice_port = voice
         self.settings = cfg
         self.desk_port = desk
         app = create(cfg)
@@ -174,6 +176,9 @@ class PilotServer(uvicorn.Server):
             uvicorn.Config(
                 split_ports(app, voice, desk, self.marker),
                 host=LOOPBACK,
+                # Reuse the preflight socket with the same I/O model on Windows.
+                # A new proactor must not take ownership of the duplicate listener.
+                loop="asyncio:SelectorEventLoop",
                 workers=1,
                 port=0,
                 log_level="warning",
@@ -187,26 +192,58 @@ class PilotServer(uvicorn.Server):
             )
         )
 
+    def run(self, sockets=None):
+        # Keep the original bound handles solely as reservations. As in preflight,
+        # let asyncio listen on its own copies. On Windows, calling listen on the
+        # original after a duplicate has served preflight can raise WinError 10022.
+        if not sockets:
+            raise ValueError("The private pilot requires reserved loopback ports.")
+        with ExitStack() as stack:
+            copies = [stack.enter_context(sock.dup()) for sock in sockets]
+            return super().run(sockets=copies)
+
     async def startup(self, sockets=None):
         await super().startup(sockets=sockets)
         if not self.started:
             return
-        self.probe = asyncio.create_task(self.show_when_ready())
+        self.probe = asyncio.create_task(self._start_checks())
+
+    async def _start_checks(self):
+        """Test the replacement listener directly before testing the remote path."""
+        try:
+            if self.connector is not None:
+                self.notify("progress", "Checking the phone service on this PC. Do not dial.")
+                await asyncio.to_thread(check_local, self.voice_port, self.marker)
+                if self.should_exit:
+                    return
+                self.notify("progress", "Checking the phone service through Cloudflare. Do not dial.")
+            await self.show_when_ready()
+        except Exception as exc:
+            # Never leave a hidden failed task waiting for the 20-minute timeout.
+            self.check_failure = classify(exc, "PATH")
+            self.should_exit = True
 
     async def show_when_ready(self):
         cfg = self.settings
+        code = "PENDING"
         for _ in range(8):
+            if self.should_exit or self.tunnel.poll() is not None:
+                self.should_exit = True
+                return
             try:
                 if await asyncio.to_thread(probe, cfg.origin, self.marker):
                     break
+                raise CheckIssue("PRIVACY")
             except (httpx.HTTPError, CheckIssue, OSError) as exc:
                 code = classify(exc)
                 if code not in RETRYABLE:
+                    self.check_failure = code
                     print(CheckIssue(code))
                     self.should_exit = True
                     return
             await asyncio.sleep(2)
         else:
+            self.check_failure = code
             print("Tunnel check failed. Do not connect Twilio. Stop the tunnel and check setup.")
             self.should_exit = True
             return

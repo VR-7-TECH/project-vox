@@ -240,6 +240,30 @@ class Laptop(unittest.TestCase):
                 for value in [*self.values, self.cfg.operator]:
                     self.assertNotIn(value, str(out.call_args_list))
 
+    def test_prepared_listener_uses_selector_and_owns_only_duplicates(self):
+        with pilot.reserve() as voice, pilot.reserve() as desk:
+            s = pilot.PilotServer(self.cfg, voice.getsockname()[1], desk.getsockname()[1], self.child)
+            self.assertIs(s.config.get_loop_factory(), asyncio.SelectorEventLoop)
+            with patch.object(pilot.uvicorn.Server, "run", side_effect=OSError) as run:
+                with self.assertRaises(OSError):
+                    s.run(sockets=[voice, desk])
+                self.assertEqual([s.fileno() for s in run.call_args.kwargs["sockets"]], [-1, -1])
+            self.assertGreaterEqual(voice.fileno(), 0)
+            self.assertGreaterEqual(desk.fileno(), 0)
+
+    def test_failed_local_handoff_never_offers_connect(self):
+        s = pilot.PilotServer(self.cfg, 30001, 30002, self.child)
+        s.notify = Mock()
+        s.connector = Mock()
+        with patch.object(pilot, "check_local", side_effect=pilot.CheckIssue("LOCAL")), \
+             patch.object(pilot, "probe") as probe:
+            asyncio.run(s._start_checks())
+        self.assertTrue(s.should_exit)
+        self.assertFalse(s.ready)
+        self.assertEqual(s.check_failure, "LOCAL")
+        probe.assert_not_called()
+        s.connector.manage.assert_not_called()
+
     def test_desktop_reuses_preflight_listener_then_connects_and_restores(self):
         """Run the actual desktop worker and both servers, entirely on loopback."""
         from tools import phone_route, voice_link, window_session
