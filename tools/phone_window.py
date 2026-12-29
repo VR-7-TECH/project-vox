@@ -80,7 +80,7 @@ def can_dial(state, deadline, verified, now, tick):
 class Window:
     def __init__(self, root, path=None):
         self.root = root
-        root.title("Project Vox   |   Private phone setup")
+        root.title("Project Vox   |   One-call setup")
         root.configure(bg=WHITE)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.report_callback_exception = self.fail_closed
@@ -92,7 +92,9 @@ class Window:
         self.state = "idle"
         self.verified = None
         self.deadline = 0
-        self.error = self.link = self.pin = self.settings = ""
+        self.error = self.pin = self.settings = ""
+        self.dial_until = None
+        self.cleanup = "none"
         self.path = None
         self.number = self.caller = ""
         self.fields = []
@@ -228,7 +230,7 @@ class Window:
         self.field("Account SID   /   Home", mask=True)
         self.field("Primary Auth Token   /   API keys & auth tokens", mask=True)
         self.hint()
-        self.label("Use a dedicated, unused US1 line only. Vox checks its settings with Twilio. Cloudflare proxies this test. One inbound call may be billed. Vox never dials or edits Twilio.")
+        self.label("Use a dedicated, unused US1 line only. Prepare Vox checks your line and starts a Cloudflare test. The next screen lets you connect one billable inbound call. Vox never dials.")
         row = self.row()
         self.button(row, "Prepare Vox", self.prepare, True)
         self.button(row, "Open Twilio", lambda: self.open_url("https://console.twilio.com/"))
@@ -243,6 +245,8 @@ class Window:
             self.note.set(str(exc))
             return
         self.error = ""
+        self.cleanup = "none"
+        self.dial_until = self.verified = None
         self.stopping = False
         self.state = "preparing"
         self.page("3 OF 3", "Checking the connection")
@@ -261,37 +265,42 @@ class Window:
         messagebox.showwarning("Twilio", "Open Twilio Console in your browser.", parent=self.root)
 
     def route(self, payload):
-        self.link, self.pin, self.deadline, self.settings = payload
+        self.pin, self.deadline, self.settings = payload
         self.state = "waiting"
-        self.page("3 OF 3", "Connect the Twilio number")
-        self.status = self.label("Wait for ROUTE VERIFIED. Do not dial.", RED, 11, True)
+        self.page("3 OF 3", "Connect for one call")
+        self.status = self.label("Do not dial yet.", RED, 11, True)
         self.timer = self.label("")
-        row = self.row()
-        self.button(row, "Open number settings", lambda: self.open_url(self.settings))
-        self.copy_button = self.button(row, "Copy webhook", self.copy_link, True)
         self.instructions = self.label(
-            "1. In Twilio open Voice and emergency address > Edit configuration details > United States (US1).\n"
-            "2. Copy the webhook here. Paste it into the empty primary voice URL. Keep HTTP POST. Save.\n"
-            "3. Return here and wait. Checks run every 12 seconds.", INK, top=10)
-        self.label("After hangup, remove the temporary URL and save. No redial.", top=6)
-        row = self.row()
-        self.pin_button = self.button(row, "Show demo PIN", self.show_pin)
+            f"Vox will temporarily connect your Twilio number {self.number} in US1. "
+            f"Only call from the mobile ending in {self.caller[-4:]}. "
+            "Vox will set the incoming voice address and try to remove it after the call or when you stop. "
+            "Leave Twilio settings alone while connected. Usage may be billed.", INK, top=8)
+        self.label("Keep this window open. Never redial. No recording or SMS.", top=5)
+        self.top = self.row()
+        self.connect_button = self.button(self.top, "Connect for one call", self.connect, True)
+        self.pin_button = self.button(self.top, "Show demo PIN", self.show_pin)
         self.pin_button.configure(state="disabled")
-        self.button(row, "Stop", self.close)
+        self.stop_button = self.button(self.top, "Stop", self.close)
         self.refresh()
+        self.root.lift()
 
-    def copy_link(self):
-        if self.state != "waiting" or self.deadline - time.time() < 300 or self.stopping:
+    def connect(self):
+        if (not self.worker or self.stopping or self.state != "waiting"
+                or self.deadline - time.time() < 340):
             return
-        try:
-            self.root.clipboard_clear()
-            self.root.clipboard_append(self.link)
-            self.copy_button.configure(text="Copied")
-        except tk.TclError:
-            self.status.configure(text="Copy failed. Try Copy webhook again. Do not dial.", fg=RED)
+        self.state = "connecting"
+        self.cleanup = "pending"
+        self.connect_button.configure(state="disabled", text="Connecting")
+        self.status.configure(text="Checking Twilio. Do not dial.", fg=RED)
+        self.instructions.configure(text="Keep this window open. Wait for the green message before you call.")
+        self.worker.connector.connect()
+
+    def dial_ready(self):
+        return (self.dial_until is not None and time.monotonic() < self.dial_until
+                and can_dial(self.state, self.deadline, self.verified, time.time(), time.monotonic()))
 
     def show_pin(self):
-        if self.state == "used" or can_dial(self.state, self.deadline, self.verified, time.time(), time.monotonic()):
+        if self.state == "used" or self.dial_ready():
             self.pin_button.configure(text="Demo PIN   " + self.pin)
             if hasattr(self, "pin_timer"):
                 self.root.after_cancel(self.pin_timer)
@@ -302,71 +311,93 @@ class Window:
             self.pin_button.configure(text="Show demo PIN")
 
     def refresh(self):
-        if not self.link or self.stopping:
+        if not self.pin or self.stopping:
             return
         remaining = int(self.deadline - time.time())
-        self.timer.configure(text=f"Session time left    {max(0, remaining)//60}:{max(0, remaining)%60:02d}")
-        good = can_dial(self.state, self.deadline, self.verified, time.time(), time.monotonic())
-        if self.state in ("waiting", "verified") and remaining < 300:
-            self.event("unsafe", None)
-            return
         if self.state == "verified":
-            if good:
-                self.status.configure(text="ROUTE VERIFIED    /    One approved call only.", fg=TEAL)
+            remaining = min(remaining-300, int(self.dial_until-time.monotonic()))
+            if self.dial_ready() and remaining > 0:
+                self.heading.configure(text="Ready for one call")
+                self.status.configure(text=f"ROUTE VERIFIED    /    Call {self.number} once", fg=TEAL)
+                self.pin_button.configure(state="normal")
             else:
-                self.heading.configure(text="Checking the route")
-                self.status.configure(text="Waiting for a fresh check. Do not dial.", fg=RED)
-                self.instructions.configure(text="Wait here. If you already made an attempt, never redial. " + CLEANUP)
-        if not good and self.state != "used":
-            self.pin_button.configure(text="Show demo PIN", state="disabled")
+                self.heading.configure(text="Checking the connection")
+                self.status.configure(text="Do not dial. Waiting for a fresh check.", fg=RED)
+                self.instructions.configure(text="If you already tried once, hang up and select Stop. Never redial.")
+                self.pin_button.configure(text="Show demo PIN", state="disabled")
+        if self.state == "waiting" and remaining < 340:
+            self.event("unsafe", None)
+        if self.state == "waiting":
+            remaining -= 340
+        label = {"waiting": "Time to connect", "verified": "Time to dial"}.get(self.state, "Session time left")
+        self.timer.configure(text=f"{label}    {max(0, remaining)//60}:{max(0, remaining)%60:02d}")
 
     def event(self, kind, value):
-        if self.stopping and kind not in ("finished", "error"):
+        if self.stopping and kind not in ("finished", "error", "restoring", "restored", "check_twilio"):
             return
         if kind == "progress":
             self.status.configure(text=value)
-        elif kind == "link":
+        elif kind == "ready":
             self.route(value)
-        elif kind == "verified" and self.state in ("waiting", "verified"):
-            self.verified = time.monotonic()
+        elif kind == "verified" and self.state in ("connecting", "verified"):
+            self.verified, self.dial_until = value
             self.state = "verified"
-            self.heading.configure(text="Twilio connected")
-            self.copy_button.configure(state="disabled")
-            self.pin_button.configure(state="normal")
-            self.instructions.configure(text="Call from the mobile you entered, once only. Use Show demo PIN for the keypad. "
-                                        "Order 50 cases of still water, 20 boxes of cooking oil and 100 kg of rice for tomorrow morning. "
-                                        "Accept the split, then change the oil to 18 boxes. Check the revised total before approval.")
+            self.connect_button.configure(text="Connected", state="disabled")
+            self.instructions.configure(text="Use Show demo PIN when prompted. On your phone, say “I need 50 cases of bottled water, "
+                                        "20 boxes of cooking oil and 100 kilograms of rice for tomorrow morning. Use the same address.” "
+                                        "Choose still water. Accept the split. At $796, change the oil to 18 boxes. "
+                                        "Approve only the revised $761 total using its latest keypad code.")
             self.refresh()
-        elif kind in ("cleared", "unsafe", "used") and self.link:
+        elif kind == "used" and self.state in ("connecting", "verified"):
+            self.state = "used"
+            self.heading.configure(text="Call admitted")
+            self.status.configure(text="Finish this call only. Do not redial.", fg=TEAL)
+            self.connect_button.configure(state="disabled", text="Connected")
+            self.pin_button.configure(state="normal")
+            self.stop_button.configure(text="End test")
+            self.instructions.configure(text="Use Show demo PIN if prompted. Ask for still water and accept the split. "
+                                        "Before approving $796, say “Wait, change the oil to 18 boxes, keep everything else the same.” "
+                                        "Accept the revised split. Check $761 and use only its new approval code. Hang up, then select End test.")
+        elif kind in ("unsafe", "restoring", "restored", "check_twilio"):
             self.state = kind
-            self.heading.configure(text={"cleared": "Route cleared", "unsafe": "Stop and check Twilio",
-                                         "used": "Admission recorded"}[kind])
-            self.status.configure(text="Do not dial again.", fg=RED)
-            self.copy_button.configure(state="disabled")
-            self.instructions.configure(text={"cleared": "The US1 primary URL is blank. After hangup, select Stop to see the local result.",
-                "unsafe": "Readiness could not be confirmed. " + CLEANUP,
-                "used": "Finish this call only. After hangup, " + CLEANUP}[kind])
-            if kind != "used":
+            if kind in ("restoring", "restored", "check_twilio"):
+                self.cleanup = kind
+            self.heading.configure(text={"unsafe":"Connection stopped", "restoring":"Disconnecting",
+                "restored":"Twilio disconnected", "check_twilio":"Check Twilio now"}[kind])
+            self.status.configure(text="Do not dial. Keep this window open.", fg=RED)
+            if self.pin:
+                self.connect_button.configure(state="disabled", text="Stopped")
                 self.pin_button.configure(state="disabled", text="Show demo PIN")
-            else:
-                self.pin_button.configure(state="normal")
+                self.instructions.configure(text={"unsafe":"A check failed or the timer ended.",
+                    "restoring":"Removing the temporary address and checking Twilio.",
+                    "restored":"Vox verified a blank incoming voice address.",
+                    "check_twilio":CLEANUP}[kind])
+            if kind == "unsafe":
+                self.error = "Vox could not confirm readiness or time ran out."
         elif kind == "error":
             self.error = value
             self.state = "error"
             self.status.configure(text="Do not dial. " + value, fg=RED)
         elif kind == "finished":
-            needs_cleanup = bool(self.link) and self.state != "cleared"
-            retry = bool(self.error) and not self.link and not self.stopping
+            needs_cleanup = self.cleanup not in ("none", "restored")
+            retry = bool(self.error) and not self.settings and not self.stopping
             self.worker = None
-            self.link = self.pin = self.settings = ""
+            self.pin = ""
             self.state = "finished"
-            self.page("SESSION CLOSED", "Check Twilio" if needs_cleanup else "Setup stopped")
-            self.label("Do not dial. " + self.error, RED, 10, True)
+            title = {"none":"Setup stopped", "restored":"Twilio disconnected"}.get(self.cleanup, "Check Twilio now")
+            self.page("SESSION CLOSED", title)
+            self.label("Do not dial again. " + self.error, RED, 10, True)
             if needs_cleanup:
-                self.label(CLEANUP, INK, 11, True, 10)
+                self.label("Automatic cleanup could not be confirmed. " + CLEANUP, INK, 11, True, 10)
+            elif self.cleanup == "restored":
+                self.label("Vox verified the primary US1 voice address is blank.", TEAL, 10, True, 10)
             if value:
                 self.label(value, INK, 10, True, 10)
             row = self.row()
+            if needs_cleanup and self.settings:
+                self.button(row, "Open Twilio settings", lambda: self.open_url(self.settings), True)
+            else:
+                self.settings = ""
             if retry:
                 self.button(row, "Review entries", lambda: self.load(self.path), True)
             self.button(row, "Close", self.close)
@@ -386,17 +417,11 @@ class Window:
             return
         if self.stopping:
             return
-        if self.link and self.state != "cleared" and not messagebox.askokcancel(
-                "Stop Vox?", "If you added a webhook, clear it and save in Twilio. "
-                "Select Cancel to keep Vox running. OK stops Vox now.", parent=self.root):
-            return
-        if self.worker is None:
-            return
         self.stopping = True
-        if self.link:
-            self.copy_button.configure(state="disabled")
+        if self.pin:
+            self.connect_button.configure(state="disabled", text="Stopping")
             self.pin_button.configure(state="disabled", text="Show demo PIN")
-        self.status.configure(text="Stopping the connection. Do not dial.", fg=RED)
+        self.status.configure(text="Stopping. Wait for the cleanup result. Do not dial.", fg=RED)
         self.worker.stop()
 
 
@@ -407,8 +432,12 @@ def main():
         root.update_idletasks()
         root.destroy()
         return
-    Window(root, find_setup(Path(__file__).resolve().parents[2], Path.home() / "Downloads"))
-    root.mainloop()
+    form = Window(root, find_setup(Path(__file__).resolve().parents[2], Path.home() / "Downloads"))
+    try:
+        root.mainloop()
+    finally:
+        if form.worker:
+            form.worker.stop()
 
 
 if __name__ == "__main__":

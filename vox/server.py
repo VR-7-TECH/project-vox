@@ -77,6 +77,7 @@ def create(cfg: Settings):
         return True
 
     active = set() if cfg.preview else attach(app, desk, cfg, allow)
+    app.state.active_calls = active
 
     @app.middleware("http")
     async def controls(request: Request, call_next):

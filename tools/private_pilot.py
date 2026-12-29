@@ -165,11 +165,14 @@ class PilotServer(uvicorn.Server):
         self.ready = False
         self.number_sid = None
         self.notify = None
+        self.connector = None
         self.settings = cfg
         self.desk_port = desk
+        app = create(cfg)
+        self.active_calls = app.state.active_calls
         super().__init__(
             uvicorn.Config(
-                split_ports(create(cfg), voice, desk, self.marker),
+                split_ports(app, voice, desk, self.marker),
                 host=LOOPBACK,
                 workers=1,
                 port=0,
@@ -209,15 +212,16 @@ class PilotServer(uvicorn.Server):
             return
         if self.should_exit or time.time() >= cfg.pilot_until:
             return
-        url = f"http://{LOOPBACK}:{self.desk_port}/#key={cfg.operator}"
-        try:
-            opened = await asyncio.to_thread(webbrowser.open_new_tab, url)
-        except (OSError, webbrowser.Error):
-            opened = False
-        if not opened:
-            print("Cannot open the local desk. Do not connect Twilio. Stop the tunnel.")
-            self.should_exit = True
-            return
+        if self.connector is None:
+            url = f"http://{LOOPBACK}:{self.desk_port}/#key={cfg.operator}"
+            try:
+                opened = await asyncio.to_thread(webbrowser.open_new_tab, url)
+            except (OSError, webbrowser.Error):
+                opened = False
+            if not opened:
+                print("Cannot open the local desk. Do not connect Twilio. Stop the tunnel.")
+                self.should_exit = True
+                return
         self.ready = True
         if self.notify is not None:
             if (not re.fullmatch(r"PN[0-9a-fA-F]{32}", self.number_sid or "")
@@ -230,6 +234,10 @@ class PilotServer(uvicorn.Server):
                 f"https://1console.twilio.com/account/{cfg.account}/us1/senders-hub/"
                 f"phone-numbers/{self.number_sid}/configure/voice?tab=emergency-calling-configuration"
             )
+            if self.connector is not None:
+                self.notify("ready", (cfg.pin, cfg.pilot_until, settings_url))
+                await self.connector.manage(self, probe)
+                return
             self.notify("link", (cfg.origin + "/voice", cfg.pin, cfg.pilot_until, settings_url))
             await watch_route(self, probe)
             return

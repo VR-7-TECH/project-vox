@@ -7,6 +7,7 @@ from pathlib import Path
 
 from tools import private_pilot as pilot
 from vox.store import SCHEMA
+from tools.one_call import OneCall, marker
 
 _MISSING = "Open the original runtime/private-pilot.db on this PC. Do not start a new pilot."
 _INVALID = "Cannot verify the original pilot database. Close other Vox windows and check the file."
@@ -27,6 +28,8 @@ def check_slot(path: Path):
                 or path.name != "private-pilot.db" or not path.is_file()
                 or path.resolve(strict=True) != path):
             raise _SlotError(_MISSING)
+        if marker(path).exists():
+            raise _SlotError("An earlier cleanup is unconfirmed. Do not dial. Check the dedicated US1 number in Twilio and remove only the temporary Vox address if present.")
         with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
             db.execute("PRAGMA trusted_schema=OFF")
             db.execute("PRAGMA query_only=ON")
@@ -47,12 +50,13 @@ def check_slot(path: Path):
 
 
 class Session:
-    """One worker per run. Only stop() crosses threads. No Console changes or calls."""
+    """One worker per run. The desktop button opts into a temporary inbound route."""
 
     def __init__(self, path: Path, send):
         self.path = path
         self.send = send
         self._stopped = threading.Event()
+        self.connector = OneCall()
         self._server = None
         self._child = None
         self._failure = _INVALID
@@ -134,17 +138,21 @@ class Session:
         if not sid:
             raise RuntimeError
         self._failure = "Vox could not open the private desk. Leave Twilio disconnected."
-        self.send("progress", "Opening the private desk in your browser. Do not dial.")
+        self.send("progress", "Checking the last connection step. Do not dial.")
         check_slot(self.path)
         if child.poll() is not None or self._stopped.is_set():
             raise RuntimeError
         server = pilot.PilotServer(cfg, voice.getsockname()[1], desk.getsockname()[1], child)
         server.number_sid = sid
         server.notify = self.send
+        server.connector = self.connector
         self._server = server
         if self._stopped.is_set():
             return
         self._failure = "The pilot stopped unexpectedly. Do not dial. Clear any temporary Vox webhook."
-        server.run(sockets=[voice, desk])
+        try:
+            server.run(sockets=[voice, desk])
+        finally:
+            self.connector.finish(server)
         if not server.ready and not self._stopped.is_set():
             raise RuntimeError

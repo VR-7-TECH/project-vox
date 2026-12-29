@@ -7,7 +7,7 @@ import tempfile
 import time
 import tkinter as tk
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tools import phone_window as ui
 from vox.store import Store
@@ -122,33 +122,71 @@ class WindowsForm(unittest.TestCase):
         self.ui.event("finished", "")
         self.assertEqual(self.ui.state, "finished")
 
+    def ready(self, seconds=900):
+        w = self.ui
+        w.worker = Mock()
+        w.number, w.caller = ui.pair("2025550121", "2025550122")
+        w.event("ready", ("1234", time.time() + seconds, "https://unit.invalid"))
+        w.worker.connector.connect.assert_not_called()
+        return w
+
     def test_one_call_and_shutdown(self):
-        window = self.ui
-        deadline = time.time() + 600
-        window.event("link", ("https://unit.invalid/voice", "1234", deadline, "https://unit.invalid"))
+        window = self.ready()
         self.assertEqual(str(window.pin_button["state"]), "disabled")
-        with patch.object(self.root, "clipboard_clear"), patch.object(self.root, "clipboard_append") as copied:
-            window.copy_link()
-            copied.assert_called_once_with("https://unit.invalid/voice")
-        window.event("verified", None)
+        self.assertEqual(window.connect_button["text"], "Connect for one call")
+        with patch.object(self.root, "clipboard_append") as copied:
+            window.connect_button.invoke()
+            window.connect()
+            copied.assert_not_called()
+        window.worker.connector.connect.assert_called_once()
+        self.assertEqual(window.state, "connecting")
+        checked = (time.monotonic(), time.monotonic()+300)
+        window.event("verified", checked)
         window.show_pin()
         self.assertIn("1234", window.pin_button["text"])
         window.verified -= 50
         window.refresh()
         self.assertNotIn("1234", window.pin_button["text"])
         self.assertNotIn("ROUTE VERIFIED", window.status["text"])
-        window.event("verified", None)
+        window.event("verified", checked)
         window.event("used", None)
-        window.event("verified", None)
+        window.event("verified", checked)
         self.assertEqual(window.state, "used")
-        window.event("cleared", None)
+        window.close()
+        window.worker.stop.assert_called_once()
+        window.event("restoring", None)
+        window.event("restored", None)
         self.assertEqual(str(window.pin_button["state"]), "disabled")
         window.event("finished", "Local result")
-        self.assertEqual((window.link, window.pin, window.settings), ("", "", ""))
+        self.assertEqual((window.pin, window.settings), ("", ""))
+        self.assertEqual(window.heading["text"], "Twilio disconnected")
 
     def test_expiring_link(self):
-        self.ui.event("link", ("https://unit.invalid/voice", "1234", time.time()+298, "https://unit.invalid"))
-        self.ui.event("verified", None)
-        self.assertEqual(self.ui.state, "unsafe")
-        self.assertEqual(str(self.ui.copy_button["state"]), "disabled")
-        self.assertEqual(str(self.ui.pin_button["state"]), "disabled")
+        w = self.ready(298)
+        w.connect_button.invoke()
+        w.worker.connector.connect.assert_not_called()
+        self.assertEqual(w.state, "unsafe")
+        self.assertEqual(str(w.connect_button["state"]), "disabled")
+        self.assertEqual(str(w.pin_button["state"]), "disabled")
+
+    def test_unverified_cleanup_visible_after_stop(self):
+        w = self.ready()
+        w.connect()
+        w.close()
+        w.event("restoring", None)
+        w.event("check_twilio", None)
+        w.event("finished", "")
+        self.assertEqual(w.heading["text"], "Check Twilio now")
+        self.assertNotEqual(w.settings, "")
+        self.assertEqual(w.pin, "")
+
+    def test_no_start_without_click_or_fresh_approval(self):
+        w = self.ready()
+        w.event("verified", (time.monotonic(), time.monotonic()+300))
+        self.assertEqual(w.state, "waiting")
+        w.connect()
+        w.event("verified", (time.monotonic()-59, time.monotonic()+300))
+        self.assertFalse(w.dial_ready())
+        w.event("verified", (time.monotonic(), time.monotonic()-1))
+        self.assertFalse(w.dial_ready())
+        self.assertNotIn("ROUTE VERIFIED", w.status["text"])

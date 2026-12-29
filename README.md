@@ -14,7 +14,7 @@ With the sample 50 water cases and 100 kg of rice, the first offer is **$796**. 
 
 **Windows phone preparation** · Extract the ZIP and double-click **Check-Pilot.cmd** to check the laptop without an account or a tunnel. [Private test instructions](docs/PILOT.md) cover the separate, opt-in Windows launcher and its temporary address. For a temporary connection test with fictional data, open **Check-Connection.cmd** and type **CHECK**. This launcher can only test a synthetic order. It waits up to 75 seconds for HTTPS readiness and shows a short error code on failure. The check uses HTTPS, WebSockets and fictional keypad events. It cannot verify carrier audio or real Twilio credentials.
 
-If your existing Windows setup stopped at the hidden prompts, [open the recovery form](docs/PILOT.md#resume-in-the-windows-form).
+For an existing, unused pilot, [Open-Vox.cmd](docs/PILOT.md#resume-in-the-windows-form) offers **Connect for one call**. Only that button requests a temporary change to the dedicated number’s primary incoming voice URL. Vox checks the saved setting and attempts to clear it after the test. Verify cleanup in Twilio after any interruption.
 
 **Start-Pilot.cmd** is the separate Windows phone launcher. It pauses before connecting. With permission it checks the selected number in US1 using authenticated read-only requests. Follow [the setup and removal instructions](docs/PILOT.md#start-the-private-pilot) to set and clear the temporary webhook yourself. Wait for the route check before dialing.
 
