@@ -227,8 +227,12 @@ class PilotServer(uvicorn.Server):
         cfg = self.settings
         code = "PENDING"
         for _ in range(8):
-            if self.should_exit or self.tunnel.poll() is not None:
+            if self.should_exit:
+                return
+            if self.tunnel.poll() is not None:
                 self.should_exit = True
+                if self.notify is not None:
+                    self.notify("unsafe", None)
                 return
             try:
                 if await asyncio.to_thread(probe, cfg.origin, self.marker):

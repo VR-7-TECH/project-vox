@@ -251,6 +251,19 @@ class Laptop(unittest.TestCase):
             self.assertGreaterEqual(voice.fileno(), 0)
             self.assertGreaterEqual(desk.fileno(), 0)
 
+    def test_failed_second_duplicate_releases_first_before_startup(self):
+        s = pilot.PilotServer(self.cfg, 30001, 30002, self.child)
+        first, second = Mock(), Mock()
+        with pilot.reserve() as voice, patch.object(pilot.uvicorn.Server, "run") as run:
+            first.dup.return_value = voice.dup()
+            second.dup.side_effect = OSError
+            with self.assertRaises(OSError):
+                s.run(sockets=[first, second])
+            self.assertEqual(first.dup.return_value.fileno(), -1)
+            self.assertGreaterEqual(voice.fileno(), 0)
+            self.assertFalse(s.ready)
+            run.assert_not_called()
+
     def test_failed_local_handoff_never_offers_connect(self):
         s = pilot.PilotServer(self.cfg, 30001, 30002, self.child)
         s.notify = Mock()
