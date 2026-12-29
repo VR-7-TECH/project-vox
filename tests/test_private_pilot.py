@@ -239,3 +239,60 @@ class Laptop(unittest.TestCase):
                 self.assertIn(self.url + "/voice", str(out.call_args_list))
                 for value in [*self.values, self.cfg.operator]:
                     self.assertNotIn(value, str(out.call_args_list))
+
+    def test_desktop_reuses_preflight_listener_then_connects_and_restores(self):
+        """Run the actual desktop worker and both servers, entirely on loopback."""
+        from tools import phone_route, voice_link, window_session
+
+        db = self.path.resolve().with_name("private-pilot.db")
+        pilot.unused(db)
+        observed, writes, errors = [], [], []
+        sid = "PN" + "d" * 32
+        def event(kind, value):
+            observed.append(kind)
+            if kind == "ready":
+                if writes:
+                    errors.append("premature write")
+                worker.connector.connect()
+            elif kind == "verified":
+                worker.stop()
+            elif kind == "error":
+                errors.append(value)
+
+        worker = window_session.Session(db, event)
+        def check(origin, marker):
+            pilot.check_local(tunnel.call_args.args[0], marker)
+            return True
+
+        def lookup(*args):
+            return ("matched" if writes and writes[-1] else "blank", sid)
+
+        def change(cfg, number_sid, url):
+            if number_sid != sid or url not in ("", self.url + "/voice"):
+                errors.append("unexpected target")
+                return False
+            writes.append(bool(url))
+            return True
+
+        with (
+            patch.object(pilot, "quick_tunnel") as tunnel,
+            patch.object(pilot, "wait_edge"),
+            patch.object(pilot, "check_order"),
+            patch.object(pilot, "probe", check),
+            patch.object(phone_route, "read_route", lookup),
+            patch.object(voice_link, "_post", change),
+            patch.object(pilot.webbrowser, "open_new_tab") as browser,
+        ):
+            tunnel.return_value.__enter__.return_value = self.url, self.child
+            thread = threading.Thread(target=worker.run, args=self.values, daemon=True)
+            thread.start()
+            thread.join(18)
+            if thread.is_alive():
+                worker.stop()
+                thread.join(8)
+                self.fail("Desktop did not reach verified in time: " + str(observed))
+            self.assertFalse(errors, errors)
+            self.assertEqual(observed[-5:], ["ready", "verified", "restoring", "restored", "finished"])
+            self.assertEqual(writes, [True, False])
+            browser.assert_not_called()
+            window_session.check_slot(db)

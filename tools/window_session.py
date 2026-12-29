@@ -12,7 +12,11 @@ from tools.one_call import OneCall, marker
 _MISSING = "Open the original runtime/private-pilot.db on this PC. Do not start a new pilot."
 _INVALID = "Cannot verify the original pilot database. Close other Vox windows and check the file."
 _SPENT = "This pilot already admitted a call. Keep the original database and do not redial."
-_CLEANUP = "Check Task Manager for the pilot cloudflared process. Clear any temporary Vox webhook."
+_CLEANUP = "Check Task Manager for the pilot cloudflared process."
+_SERVER = "VOX-SERVER | The local phone service stopped. Vox left Twilio unchanged."
+_CHECK = "VOX-CHECK | The final connection check did not pass. Vox left Twilio unchanged."
+_TUNNEL = "VOX-TUNNEL | The Cloudflare connection closed. Check your internet connection."
+_SESSION = "VOX-SESSION | The phone test stopped unexpectedly. Check the disconnection result."
 _UNKNOWN = "Result: LOCAL PILOT | Records unavailable. Order status unknown."
 
 
@@ -124,6 +128,7 @@ class Session:
         if self._stopped.is_set():
             return
         if child.poll() is not None:
+            self._failure = _TUNNEL
             raise RuntimeError
         cfg = pilot.pilot_settings(self.path, origin, account, token, number, caller)
         check_slot(self.path)
@@ -140,7 +145,10 @@ class Session:
         self._failure = "Vox could not open the private desk. Leave Twilio disconnected."
         self.send("progress", "Checking the last connection step. Do not dial.")
         check_slot(self.path)
-        if child.poll() is not None or self._stopped.is_set():
+        if self._stopped.is_set():
+            return
+        if child.poll() is not None:
+            self._failure = _TUNNEL
             raise RuntimeError
         server = pilot.PilotServer(cfg, voice.getsockname()[1], desk.getsockname()[1], child)
         server.number_sid = sid
@@ -149,10 +157,18 @@ class Session:
         self._server = server
         if self._stopped.is_set():
             return
-        self._failure = "The pilot stopped unexpectedly. Do not dial. Clear any temporary Vox webhook."
+        self._failure = _SERVER
         try:
             server.run(sockets=[voice, desk])
+            if self._stopped.is_set():
+                return
+            if child.poll() is not None:
+                self._failure = _TUNNEL
+                raise RuntimeError
+            if not server.ready:
+                self._failure = _CHECK
+                raise RuntimeError
         finally:
+            if self.connector.requested.is_set() and self._failure != _TUNNEL:
+                self._failure = _SESSION
             self.connector.finish(server)
-        if not server.ready and not self._stopped.is_set():
-            raise RuntimeError

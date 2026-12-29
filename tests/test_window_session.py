@@ -148,15 +148,47 @@ class WindowSessionTest(unittest.TestCase):
         self.child.poll.return_value = 1
         self.session.run(*self.values)
         self.lookup.assert_not_called()
-        self.assertEqual(self.events[-2][0], "error")
+        self.assertEqual(self.events[-2], ("error", window._TUNNEL))
         self.assert_closed()
 
     def test_server_failure_excludes_private_details(self):
         Store(self.path)
         self.server.run.side_effect = SystemExit(self.values)
         self.session.run(*self.values)
-        self.assertEqual(self.events[-2][0], "error")
+        self.assertEqual(self.events[-2], ("error", window._SERVER))
+        self.assertIn("Twilio unchanged", self.events[-2][1])
         self.assertEqual(self.events[-1], ("finished", ""))
+        self.assert_closed()
+
+    def test_unready_server_returns_without_exception(self):
+        Store(self.path)
+        self.session.run(*self.values)
+        self.assertEqual(self.events[-2], ("error", window._CHECK))
+        self.assertIn("Twilio unchanged", self.events[-2][1])
+        self.assertEqual(self.events[-1], ("finished", ""))
+        self.assert_closed()
+
+    def test_tunnel_exits_while_waiting_for_ready(self):
+        Store(self.path)
+        self.server.run.side_effect = lambda **_: setattr(self.child.poll, "return_value", 1)
+        self.session.run(*self.values)
+        self.assertEqual(self.events[-2], ("error", window._TUNNEL))
+        self.assert_closed()
+
+    def test_failure_after_click_never_claims_unchanged(self):
+        Store(self.path)
+
+        def fail(**_):
+            self.server.ready = True
+            self.session.connector.connect()
+            raise RuntimeError(self.origin, self.values)
+
+        self.server.run.side_effect = fail
+        with patch.object(self.session.connector, "finish") as finish:
+            self.session.run(*self.values)
+        finish.assert_called_once_with(self.server)
+        self.assertEqual(self.events[-2], ("error", window._SESSION))
+        self.assertNotIn("unchanged", self.events[-2][1])
         self.assert_closed()
 
     def test_cleanup_error_reported_after_cancel(self):
@@ -167,6 +199,7 @@ class WindowSessionTest(unittest.TestCase):
         self.factory.assert_not_called()
         self.assertEqual(self.events[-2][0], "error")
         self.assertIn("Task Manager", self.events[-2][1])
+        self.assertNotIn("webhook", self.events[-2][1])
         self.assert_closed()
 
     def test_worker_launch_stop_and_redacted_result(self):
